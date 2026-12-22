@@ -31,7 +31,10 @@ button:disabled{opacity:.4;cursor:default}
 .go{background:var(--red);color:#fff;width:100%;min-height:54px;font-size:18px}
 .alt{background:var(--soft);color:var(--link)}
 .felt .alt{background:var(--felt2);color:#fff}
-.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 auto}claude-share button{white-space:nowrap}.pickfile{position:relative;display:grid;place-items:center;min-height:44px;border-radius:8px;background:var(--soft);color:var(--link)}.pickfile:focus-within{outline:3px solid var(--gold)}.pickfile input{position:absolute;inset:0;opacity:0;cursor:pointer;height:100%}.tick{display:flex;align-items:center;gap:12px;min-height:44px}.tick input{flex:none;width:24px;height:24px;min-height:0;accent-color:var(--red)}.felt input{color:var(--ink);border-color:transparent}.felt label{color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 auto}claude-share button{white-space:nowrap}.pickfile.main{background:var(--red);color:#fff;min-height:54px;font-size:18px}.g .chk{outline:3px dashed var(--gold);outline-offset:-3px;z-index:1}.chktxt{color:var(--gold)!important;font-weight:600}.chktxt:empty{display:none}.cut{width:100%;max-width:560px;margin:auto;display:block}
+#pic{position:relative;margin-inline:-8px;user-select:none;-webkit-user-select:none}#pic img{width:100%;display:block}#frame{position:absolute;border:2px solid var(--gold);background:repeating-linear-gradient(90deg,var(--gold) 0 1px,transparent 1px calc(100%/13)),repeating-linear-gradient(var(--gold) 0 1px,transparent 1px calc(100%/13));box-shadow:0 0 0 1px #0008}#frame i{position:absolute;width:48px;height:48px;touch-action:none;cursor:grab;display:grid;place-items:center}#frame i::after{content:'';width:22px;height:22px;border-radius:50%;background:var(--red);border:3px solid #fff;box-shadow:0 1px 4px #000a}#frame [data-k=a]{left:-24px;top:-24px}#frame [data-k=b]{right:-24px;bottom:-24px}
+.hue{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1.4fr);gap:12px;align-items:center}.hue i{height:44px;border-radius:8px;border:1px solid var(--dim)}
+.pickfile{position:relative;display:grid;place-items:center;min-height:44px;border-radius:8px;background:var(--soft);color:var(--link)}.pickfile:focus-within{outline:3px solid var(--gold)}.pickfile input{position:absolute;inset:0;opacity:0;cursor:pointer;height:100%}.tick{display:flex;align-items:center;gap:12px;min-height:44px}.tick input{flex:none;width:24px;height:24px;min-height:0;accent-color:var(--red)}.felt input{color:var(--ink);border-color:transparent}.felt label{color:#fff}
 input,textarea,select{width:100%;min-height:46px;border:1px solid var(--dim);border-radius:8px;background:var(--bg);padding:10px 12px;font-size:16px}
 textarea{resize:vertical;min-height:84px}
 label{display:grid;gap:5px;font-weight:600}small{font-size:14px;color:var(--dim);font-weight:400}
@@ -75,5 +78,6 @@ nav [aria-current]{color:var(--link);border-color:var(--red)}
 <main id="app"><div class="felt"><div class="in"><h1>Révision de ranges</h1><p id="wait">Chargement de tes ranges…</p></div></div></main>
 <nav id="nav" hidden></nav><div id="toast" role="status"></div>
 <script src="logic.js"></script>
+<script src="vision.js"></script>
 <script src="app.js"></script>
 </body></html>

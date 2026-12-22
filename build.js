@@ -10,11 +10,11 @@ swap(/<link rel="stylesheet" href="https:\/\/fonts[^>]*>/,`<meta http-equiv="Con
 <meta name="theme-color" content="#123f94"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">`);
 swap(/<style>/,'<style>\n'+css);
 fs.writeFileSync(out+'/index.html',h);
-for(const f of['app.js','logic.js'])fs.copyFileSync(f,out+'/'+f);
+for(const f of['app.js','logic.js','vision.js'])fs.copyFileSync(f,out+'/'+f);
 for(const f of['manifest.webmanifest','icon-192.png','icon-512.png','icon-mask.png'])fs.copyFileSync('pwa/'+f,out+'/'+f);
 for(const f of fs.readdirSync('pwa/fonts'))fs.copyFileSync('pwa/fonts/'+f,out+'/fonts/'+f);
 fs.writeFileSync(out+'/.nojekyll','');
-const files=['index.html','app.js','logic.js','manifest.webmanifest','icon-192.png',...fonts.map(f=>'fonts/'+f)];
+const files=['index.html','app.js','logic.js','vision.js','manifest.webmanifest','icon-192.png',...fonts.map(f=>'fonts/'+f)];
 const v=crypto.createHash('sha256');files.forEach(f=>v.update(fs.readFileSync(path.join(out,f))));
 const ver=v.digest('hex').slice(0,10);
 fs.writeFileSync(out+'/sw.js',fs.readFileSync('pwa/sw.js','utf8').replace('__VERSION__',ver).replace('__FILES__',JSON.stringify(['./',...files.slice(1)])));

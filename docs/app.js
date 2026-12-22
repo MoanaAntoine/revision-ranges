@@ -143,9 +143,49 @@ async function desktop(){
 }
 const deskBtn=()=>deskState==='available'?'<button class="alt" data-a="desk">Installer sur cet ordinateur</button>':deskState==='installed'&&desk.install.open?'<button class="alt" data-a="desk">Ouvrir l’app installée</button>':'';
 
+/* ---------- Import d'une image ---------- */
+let IMG=null; // image en cours, gardée hors de S car trop lourde
+const px=(src,w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(src,0,0,w,h);return c};
+const data=c=>c.getContext('2d').getImageData(0,0,c.width,c.height);
+async function openImage(f){
+  toast('Lecture de l’image…');await new Promise(r=>setTimeout(r,60));
+  let b;try{b=await createImageBitmap(f)}catch{return toast('Image illisible : essaie en PNG ou JPEG')}
+  const k=Math.min(1,2200/Math.max(b.width,b.height)),c=px(b,Math.max(1,Math.round(b.width*k)),Math.max(1,Math.round(b.height*k)));b.close?.();
+  if(Math.min(c.width,c.height)<120)return toast('Image trop petite pour être lue');
+  const q=Math.min(1,1000/Math.max(c.width,c.height)),g=findGrid(data(q<1?px(c,Math.round(c.width*q),Math.round(c.height*q)):c));
+  IMG={c,url:c.toDataURL('image/jpeg',.85),full:data(c),box:{x:g.x/q,y:g.y/q,w:g.w/q,h:g.h/q}};
+  if(g.fit<.74){readBox();to('img');toast('Place les deux coins sur la grille')}
+  else{readBox();IMG.bad?to('img'):fromImage()}
+}
+// Relit les couleurs dans le cadre ; garde les choix de l'utilisateur si les couleurs n'ont pas changé
+function readBox(keep){
+  const R=readCells(IMG.full,IMG.box),G=guessRoles(R),old=IMG.R;
+  if(keep&&old)R.pal.forEach((p,i)=>{const j=old.pal.findIndex(o=>far(o.l,p.l)<.05);if(j>=0&&IMG.roles[j]<4)G.roles[i]=IMG.roles[j]});
+  IMG.R=R;IMG.roles=G.roles;IMG.names=G.names;IMG.bad=!G.roles.some(x=>x>=0);
+}
+function fromImage(){
+  const used=[...new Set(IMG.roles)].filter(x=>x>=0).sort(),map=IMG.roles.map(x=>used.indexOf(x));
+  if(!used.length)return toast('Choisis au moins une couleur jouée');
+  const{sel,doubt}=toRange(IMG.R,map),b=IMG.box,cut=document.createElement('canvas');
+  cut.width=560;cut.height=Math.max(1,Math.round(560*b.h/b.w));cut.getContext('2d').drawImage(IMG.c,b.x,b.y,b.w,b.h,0,0,cut.width,cut.height);
+  const A=used.map(k=>({n:used.length>1?IMG.names[k]||'Action '+(k+1):'',h:''}));A.forEach((a,k)=>a.h=notation(owned(sel,k)));
+  const f=S.f||IMG.f||{name:'',ask:'',cat:'',pub:!!store.set?.pub};
+  to('edit',{sel,act:0,mode:'m',chk:doubt,cut:cut.toDataURL('image/jpeg',.8),f:{...f,acts:A}});
+}
+const frame=()=>{const b=IMG.box,p=(v,t)=>v/t*100+'%',{width:W,height:H}=IMG.c;
+  const e=$('#frame');e.style.cssText=`left:${p(b.x,W)};top:${p(b.y,H)};width:${p(b.w,W)};height:${p(b.h,H)}`};
+let grab=null;
+const corner=(k,dx,dy)=>{const b=IMG.box,m=60;
+  if(k==='a'){dx=Math.min(dx,b.w-m);dy=Math.min(dy,b.h-m);b.x+=dx;b.y+=dy;b.w-=dx;b.h-=dy}else{b.w=Math.max(m,b.w+dx);b.h=Math.max(m,b.h+dy)}frame()};
+app.addEventListener('pointerdown',e=>{const k=e.target.dataset?.k;if(k){grab={k,id:e.pointerId,x:e.clientX,y:e.clientY};e.preventDefault()}});
+addEventListener('pointermove',e=>{if(grab?.id!==e.pointerId)return;const z=IMG.c.width/$('#pic').clientWidth;corner(grab.k,(e.clientX-grab.x)*z,(e.clientY-grab.y)*z);grab.x=e.clientX;grab.y=e.clientY});
+for(const t of['pointerup','pointercancel'])addEventListener(t,e=>{if(grab?.id===e.pointerId){grab=null;readBox(true);draw()}});
+app.addEventListener('keydown',e=>{const k=e.target.dataset?.k,d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!k||!d)return;e.preventDefault();const z=IMG.c.width/400;corner(k,d[0]*z,d[1]*z);readBox(true);draw();$(`[data-k=${k}]`).focus()});
+document.addEventListener('paste',e=>{const f=[...e.clipboardData?.files||[]].find(f=>f.type.startsWith('image/'));if(f&&ready&&['io','lib','img','home'].includes(S.view)){e.preventDefault();openImage(f)}});
+
 /* ---------- Grille ---------- */
 const label=(A,k)=>k===undefined?'fold':A[k]?.n||'sélectionnée';
-const cls=(h,k)=>(h[2]||'p')+(k===undefined?'':' on a'+k);
+const cls=(h,k)=>(h[2]||'p')+(k===undefined?'':' on a'+k)+(S.view==='edit'&&S.chk?.includes(h)?' chk':'');
 const grid=(sel,A,res,sol)=>{
   const why={};['extra','miss','swap'].forEach(x=>res?.[x]?.forEach(h=>why[h]=x));
   return`<div class="g${res?' ro':''}" role="group" aria-label="Grille des 169 mains">${HANDS.map((h,i)=>{
@@ -154,6 +194,7 @@ const grid=(sel,A,res,sol)=>{
     return`<button data-h="${h}" tabindex="${i?-1:0}" class="${w?(h[2]||'p')+' '+w:cls(h,k)}"${sty} aria-label="${h} ${esc(txt)}">${h}</button>`}).join('')}</div>`};
 const mini=L=>`<svg viewBox="0 0 13 13" aria-hidden="true">${L.map((l,k)=>{const s=new Set(l);return`<path fill="${COL[k]}" d="${HANDS.map((x,i)=>s.has(x)?`M${i%13} ${i/13|0}h1v1h-1z`:'').join('')}"/>`}).join('')}</svg>`;
 const minis=r=>mini(acts(r).map(a=>a.h));
+const chkText=()=>S.chk?.length?'À vérifier, couleurs mélangées dans la case : '+S.chk.join(', ')+'.':'';
 const curActs=()=>S.view==='edit'?S.f.acts:acts(rng(S.id));
 const paint=(sel,pre)=>{const A=curActs();document.querySelectorAll('.g button').forEach(b=>{const h=b.dataset.h;b.className=cls(h,sel[h])+(h===pre?' pre':'');b.setAttribute('aria-label',h+' '+label(A,sel[h]))});read(sel,pre)};
 const read=(sel,pre)=>{
@@ -161,7 +202,7 @@ const read=(sel,pre)=>{
   if(e)e.textContent=(pre?pre+' · ':'')+(A.length>1?A[S.act].n+' ':'')+pct(count(L))+' · '+(notation(L)||(A.length>1?'aucune main':'range vide'));
   const u=$('#undo');if(u)u.disabled=!undo.length;
 };
-const setSel=(s,keep)=>{if(!keep)undo.push(S.sel);S.sel=s;paint(s);if(S.view==='edit'){S.f.acts.forEach((a,k)=>{a.h=notation(owned(s,k));$('#a-h-'+k).value=a.h});$('#bad').textContent=''}};
+const setSel=(s,keep)=>{if(!keep)undo.push(S.sel);if(S.chk){S.chk=S.chk.filter(h=>s[h]===S.sel[h]);if($('#chk'))$('#chk').textContent=chkText()}S.sel=s;paint(s);if(S.view==='edit'){S.f.acts.forEach((a,k)=>{a.h=notation(owned(s,k));$('#a-h-'+k).value=a.h});$('#bad').textContent=''}};
 let drag=null;
 const cell=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest?.('.g button')?.dataset.h;
 const trial=(h,first)=>{
@@ -213,12 +254,17 @@ show(){
   ${g?'':`<div class="in sec"><p>Prochaine révision : ${when({s:{...NEW,...r.s}})}. ${plural(r.s?.reps||0,'réponse')}, ${plural(r.s?.lapses||0,'oubli')}.</p>${m.length?`<h3>Mains les plus ratées</h3><p>${m.map(([h,n])=>esc(h)+' ('+Number(n)+')').join(', ')}</p>`:''}</div>`}`},
 edit(){
   const f=S.f,cats=[...new Set(ranges().map(r=>r.cat))];
-  return`<div class="felt"><div class="in" style="display:grid;gap:12px"><div class="top" style="margin-top:-12px"><button data-a="back">Annuler</button><button id="undo" data-a="undo">Défaire</button></div><h1>${S.id?'Modifier la range':'Nouvelle range'}</h1><div style="margin-inline:-12px">${grid(S.sel,f.acts)}</div><div id="read" class="read"></div>${tools()}<p id="hint">${hint()}</p></div></div>
-  <div class="in sec">${f.acts.map((a,k)=>`<div class="actrow">${f.acts.length>1?`<div class="row" style="flex-wrap:nowrap;align-items:end"><label><span>${dot(k)} Action ${k+1}</span><input id="a-n-${k}" maxlength="14" value="${esc(a.n)}"></label><button class="alt" style="flex:none" data-a="rmact" data-v="${k}">Retirer</button></div>`:''}<label>${f.acts.length>1?'<small>Ses mains</small>':'Notation <small>Dessine sur la grille ou colle le texte de ton solveur : 22+, A9s+, A5s-A2s, KQo</small>'}<textarea id="a-h-${k}" spellcheck="false" autocapitalize="off">${esc(a.h)}</textarea></label></div>`).join('')}${f.acts.length<4?`<button class="alt" data-a="addact">Ajouter une action${f.acts.length<2?' (3-bet, call…)':''}</button>`:''}<p id="bad" class="err" role="status"></p>
+  return`<div class="felt"><div class="in" style="display:grid;gap:12px"><div class="top" style="margin-top:-12px"><button data-a="back">Annuler</button><button id="undo" data-a="undo">Défaire</button></div><h1>${S.id?'Modifier la range':S.cut?'Vérifie la table':'Nouvelle range'}</h1><div style="margin-inline:-12px">${grid(S.sel,f.acts)}</div><div id="read" class="read"></div>${tools()}${S.cut?`<p id="chk" class="chktxt">${chkText()}</p>`:''}<p id="hint">${hint()}</p></div></div>
+  <div class="in sec">${S.cut?`<h2>Ton image</h2><img class="cut" src="${esc(S.cut)}" alt="Grille lue dans ton image">${IMG?'<button class="alt" data-a="reimg">Corriger la lecture de l’image</button>':''}`:''}${f.acts.map((a,k)=>`<div class="actrow">${f.acts.length>1?`<div class="row" style="flex-wrap:nowrap;align-items:end"><label><span>${dot(k)} Action ${k+1}</span><input id="a-n-${k}" maxlength="14" value="${esc(a.n)}"></label><button class="alt" style="flex:none" data-a="rmact" data-v="${k}">Retirer</button></div>`:''}<label>${f.acts.length>1?'<small>Ses mains</small>':'Notation <small>Dessine sur la grille ou colle le texte de ton solveur : 22+, A9s+, A5s-A2s, KQo</small>'}<textarea id="a-h-${k}" spellcheck="false" autocapitalize="off">${esc(a.h)}</textarea></label></div>`).join('')}${f.acts.length<4?`<button class="alt" data-a="addact">Ajouter une action${f.acts.length<2?' (3-bet, call…)':''}</button>`:''}<p id="bad" class="err" role="status"></p>
   <label>Nom<input id="f-name" value="${esc(f.name)}" placeholder="BB call vs BTN 2,5x"></label><label>Situation posée en question <small>Facultatif</small><input id="f-ask" value="${esc(f.ask)}" placeholder="BTN ouvre 2,5 bb, tu es en BB. Que calls-tu ?"></label><label>Groupe<input id="f-cat" list="cats" value="${esc(f.cat)}" placeholder="Défense BB"></label><datalist id="cats">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
   ${S.id&&store[S.id].from?`<p>Cette range vient ${esc(de(store[S.id].from.u))}. Si tu la modifies, elle devient la tienne et ne suivra plus ses changements.</p>`:''}${solo?'':`<label class="tick"><input type="checkbox" id="f-pub"${f.pub?' checked':''}> Partager avec mes amis</label>`}
   <button class="go" data-a="store">Enregistrer</button>${S.id?`<div class="row"><button class="alt" data-a="reset">Remettre à zéro</button><button class="alt err" data-a="del">Supprimer</button></div>`:''}</div>`},
-io(){return`<div class="felt"><div class="in"><div class="top" style="margin-top:-12px"><button data-a="tab" data-v="lib">Retour</button></div><h1>Importer, sauvegarder</h1></div></div><div class="in sec"><h2>Sauvegarde complète</h2><p>Tes ranges et toute ta progression.${solo?' Elles n’existent que sur cet appareil : garde une copie ailleurs, par exemple dans ton Drive.':''}</p>${solo?'<button class="go" data-a="file">Enregistrer un fichier</button>':''}<button class="${solo?'alt':'go'}" data-a="full">Copier la sauvegarde complète</button><label class="pickfile">Restaurer un fichier<input type="file" id="restore" accept=".json,.txt,application/json,text/plain"></label><p><small>Pour restaurer une sauvegarde copiée, colle-la dans le champ ci-dessous. Restaurer n’efface rien : l’app garde la version la plus avancée de chaque range.</small></p>
+img(){
+  const{pal}=IMG.R,m=toRange(IMG.R,IMG.roles).sel,n=Math.max(1,...IMG.roles.map(x=>x+1));
+  return`<div class="felt"><div class="in" style="display:grid;gap:14px"><div class="top" style="margin-top:-12px"><button data-a="io">Retour</button></div><h1>Lire l’image</h1><p>Place les deux poignées sur les coins de la grille, bord de AA et bord de 22.</p><div id="pic"><img src="${IMG.url}" alt="Ton image" draggable="false"><div id="frame"><i data-k="a" tabindex="0" role="button" aria-label="Coin haut gauche, flèches pour déplacer"></i><i data-k="b" tabindex="0" role="button" aria-label="Coin bas droit, flèches pour déplacer"></i></div></div></div></div>
+  <div class="in sec"><h2>Que veut dire chaque couleur ?</h2>${pal.map((p,i)=>`<label class="hue"><i style="background:rgb(${p.rgb.join()})"></i><span>${plural(p.c,'main')}</span><select id="hue-${i}">${[-1,0,1,2,3].filter(k=>k<=n).map(k=>`<option value="${k}"${IMG.roles[i]===k?' selected':''}>${k<0?'Fold':esc(IMG.names[k]||'Action '+(k+1))}</option>`).join('')}</select></label>`).join('')}
+  <h2>Résultat</h2><div style="width:min(100%,260px);margin:auto" id="res">${mini([0,1,2,3].map(k=>owned(m,k)))}</div><button class="go" data-a="useimg">Continuer vers la table</button><label class="pickfile">Choisir une autre image<input type="file" id="photo" accept="image/*"></label></div>`},
+io(){return`<div class="felt"><div class="in"><div class="top" style="margin-top:-12px"><button data-a="tab" data-v="lib">Retour</button></div><h1>Importer, sauvegarder</h1></div></div><div class="in sec"><h2>Depuis une image</h2><p>Une capture d’écran de ta table de range : l’app la préremplit, tu vérifies et tu enregistres. L’image reste sur ton appareil.</p><label class="pickfile main">Choisir une image<input type="file" id="photo" accept="image/*"></label><h2>Sauvegarde complète</h2><p>Tes ranges et toute ta progression.${solo?' Elles n’existent que sur cet appareil : garde une copie ailleurs, par exemple dans ton Drive.':''}</p>${solo?'<button class="alt" data-a="file">Enregistrer un fichier</button>':''}<button class="alt" data-a="full">Copier la sauvegarde complète</button><label class="pickfile">Restaurer un fichier<input type="file" id="restore" accept=".json,.txt,application/json,text/plain"></label><p><small>Pour restaurer une sauvegarde copiée, colle-la dans le champ ci-dessous. Restaurer n’efface rien : l’app garde la version la plus avancée de chaque range.</small></p>
   <h2>Importer du texte</h2><label>Une range par ligne <small>Groupe | Nom | Notation, avec une situation facultative à la fin. Plusieurs actions : 3-bet = QQ+, AK / Call = JJ-22</small><textarea id="bulk" rows="9" spellcheck="false" placeholder="Défense BB | 3-bet vs BTN | TT+, AJs+, A5s-A4s, AQo+ | BTN ouvre 2,5 bb. Que 3-bettes-tu ?">${esc(S.bulk)}</textarea></label><p id="bad" class="err" role="status"></p><button class="go" data-a="import">Importer</button><button class="alt" data-a="demo">Ajouter l’exemple BB vs BTN (3-bet, call)</button><button class="alt" data-a="copy">Copier mes ranges en texte</button><p><small>Cette copie sert à envoyer tes ranges à quelqu’un. Elle ne contient pas ta progression.</small></p></div>`},
 pals(){
   const F=friends(),mine=ranges().filter(r=>!r.from),n=mine.filter(r=>r.pub).length;
@@ -235,11 +281,12 @@ stats(){
 const dl=i=>{const d=new Date(dayStart(Date.now(),i));return d.toLocaleDateString('fr-FR',{weekday:'short'}).replace('.','')};
 const bars=L=>{const m=Math.max(1,...L.map(x=>x[1]));return`<div class="bars">${L.map(([l,n])=>`<div>${n||''}<u style="height:${n/m*80}px"></u>${l||'&nbsp;'}</div>`).join('')}</div>`};
 function draw(top){
+  if(S.view==='img'&&!IMG)S={view:'io',mode:S.mode};
   app.innerHTML=V[S.view]();sure=null;
   const full=S.view==='quiz';app.classList.toggle('full',full);nav.hidden=full;
-  const cur={show:S.guest?'pals':'lib',edit:'lib',io:'lib'}[S.view]||S.view;
+  const cur={show:S.guest?'pals':'lib',edit:'lib',io:'lib',img:'lib'}[S.view]||S.view;
   nav.innerHTML='<div class="in">'+[['home','Réviser'],['lib','Ranges'],...(solo?[]:[['pals','Amis']]),['stats','Progrès']].map(([v,t])=>`<button data-a="tab" data-v="${v}"${v===cur?' aria-current="page"':''}>${t}</button>`).join('')+'</div>';
-  if(S.sel&&!S.res)read(S.sel);if(top)scrollTo(0,0);
+  if(S.view==='img')frame();if(S.sel&&!S.res)read(S.sel);if(top)scrollTo(0,0);
 }
 const to=(view,x={})=>{S={mode:S.mode,view,...x};undo=[];$('#toast').textContent='';draw(true)};
 const ask=(id,free)=>to('quiz',{id,guest:S.guest?.key===id?S.guest:undefined,sel:{},act:0,free:!!free});
@@ -285,6 +332,7 @@ const A={
   },
   reset(_,b){if(twice(b,'r','Effacer sa progression ?')){const id=S.id;put(id,{...store[id],s:{...NEW},miss:{},last:null});to('show',{id});toast('Progression remise à zéro')}},
   del(_,b){if(twice(b,'d','Confirmer la suppression')){const id=S.id,p=store[id].pub;to('lib');del(id);draw();toast('Range supprimée');if(p)publish()}},
+  useimg:fromImage,reimg(){IMG.f=S.f;to('img')},
   // L'appel doit partir directement du clic
   desk(){desk.install[deskState==='installed'?'open':'request']().then(x=>{if(x==='installed'){deskState=x;draw();toast('Installation en cours')}else if(x==='failed'||x==='unavailable')toast('Impossible pour l’instant. Essaie « Install as app » dans le menu de l’artifact')},()=>toast('L’installation n’a pas démarré'))},
   async full(){const t=backup();try{await navigator.clipboard.writeText(t);saved();toast('Sauvegarde copiée, progression comprise')}catch{S.bulk=t;$('#bulk').value=t;$('#bulk').select();toast('Copie le texte sélectionné')}},
@@ -322,7 +370,7 @@ app.addEventListener('input',e=>{
 // Texte → sélection. Si une main est dans deux actions, celle qu'on est en train d'écrire l'emporte.
 const fromText=last=>{const L=S.f.acts.map(a=>parse(a.h).set),s=toSel(L);if(last!==undefined)L[last].forEach(h=>s[h]=last);return s};
 // Une fois la saisie finie, les autres champs reflètent la grille
-app.addEventListener('change',async e=>{if(e.target.id==='restore'){const f=e.target.files[0];if(f)restored(restore(await f.text()));return}if(e.target.id==='nick'){put('set',{...store.set,k:'set',nick:e.target.value.trim()});if(myCard().ranges.length)publish();toast('Pseudo enregistré')}if(/^a-h-/.test(e.target.id))S.f.acts.forEach((a,k)=>{if(parse(a.h).bad.length)return;a.h=notation(owned(S.sel,k));$('#a-h-'+k).value=a.h})});
+app.addEventListener('change',async e=>{if(e.target.id==='photo'){const f=e.target.files[0];if(f)openImage(f);return}if(e.target.id.startsWith('hue-')){IMG.roles[+e.target.id.slice(4)]=+e.target.value;draw();return}if(e.target.id==='restore'){const f=e.target.files[0];if(f)restored(restore(await f.text()));return}if(e.target.id==='nick'){put('set',{...store.set,k:'set',nick:e.target.value.trim()});if(myCard().ranges.length)publish();toast('Pseudo enregistré')}if(/^a-h-/.test(e.target.id))S.f.acts.forEach((a,k)=>{if(parse(a.h).bad.length)return;a.h=notation(owned(S.sel,k));$('#a-h-'+k).value=a.h})});
 // État gardé par une version antérieure de la page (une seule action)
 const upgrade=()=>{if(!Array.isArray(S.sel))return;S.sel=toSel([S.sel]);S.act=0;if(S.f&&!S.f.acts)S.f.acts=[{n:'',h:S.f.h||''}];if(S.res)delete S.res};
 const boot=d=>{if(d?.S&&V[d.S.view]){S=d.S;upgrade()}connect();desktop()};

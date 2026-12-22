@@ -1,6 +1,6 @@
 # Révision de ranges
 
-- `index.html`, `app.js`, `logic.js` : le code commun (version Claude et version installable).
+- `index.html`, `app.js`, `logic.js`, `vision.js` (lecture d'image) : le code commun (version Claude et version installable).
 - `pwa/` : icônes, polices, manifeste et service worker de la version installable.
 - `node build.js` : construit `docs/`, le site à héberger tel quel (HTTPS obligatoire).
 - `node test.js` : tests de la logique. `tests/` : parcours dans un navigateur (Playwright, dossier servi sur les ports 8123 et 8124, `OUT` = dossier des captures).
