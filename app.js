@@ -66,6 +66,10 @@ const hands=r=>r.h?r.h.split(' '):[];
 const acts=r=>r.acts?.length?(r.seq?sixMax(r.acts.map(a=>a.n)):r.acts.map(a=>a.n)).map((n,i)=>({n,h:hands(r.acts[i])})):[{n:'',h:hands(r)}];
 const solution=r=>toSel(acts(r).map(a=>a.h));
 const pack=A=>{const L=A.map(a=>({n:a.n||'',h:HANDS.filter(h=>new Set(a.h).has(h)).join(' ')})),u=new Set(A.flatMap(a=>[...a.h]));return{h:HANDS.filter(h=>u.has(h)).join(' '),acts:L.length>1||L[0]?.n?L:null}};
+// Couleur d'une profondeur : fixe quelles que soient les tables présentes, fondue entre deux repères
+const DEEP=[[200,'0b7fa0'],[100,'12b8b0'],[50,'1f9d3f'],[40,'2468d8'],[30,'7a3fd0'],[20,'d42638'],[15,'f07a12'],[10,'ffd21f'],[5,'fff3a0']].map(([d,c])=>[d,[0,2,4].map(i=>parseInt(c.slice(i,i+2),16))]);
+const deepRgb=d=>{const v=Math.min(200,Math.max(5,parseFloat(d)||5)),i=Math.max(1,DEEP.findIndex(x=>x[0]<=v)),[a,p]=DEEP[i-1],[b,q]=DEEP[i],t=Math.log(a/v)/Math.log(a/b);return p.map((x,k)=>Math.round(x+(q[k]-x)*t))};
+const deep=d=>'rgb('+deepRgb(d).join()+')',deepInk=d=>{const[r,g,b]=deepRgb(d);return.299*r+.587*g+.114*b>135?'#121826':'#fff'};
 // TN : couleur de chaque action de la grille affichée ; vide = une couleur par position
 let TN=[];
 const tintOf=r=>{if(r.seq)return[];const A=r.acts?.length?r.acts:[{n:''}];return tints(A.map(a=>a.n||''),r.name,!!openPos({name:r.name||'',cat:r.cat||'',acts:A}))};
@@ -287,23 +291,23 @@ const shelf=()=>ranges().map(r=>({...r,cat:r.cat||'',acts:acts(r)}));
 const libHead=()=>`<h1>Librairie</h1><div class="seg" role="group" aria-label="Que consulter">${[['','Une profondeur'],['pos','Une position'],['more','Autres ranges']].map(([v,t])=>`<button data-a="shelf" data-v="${v}" aria-pressed="${book.m===v}">${t}</button>`).join('')}</div>`;
 const felt=x=>`<div class="felt"><div class="in" style="display:grid;gap:12px">${libHead()}${x}</div></div>`;
 const markOn=g=>g.replace(`data-h="${book.h}"`,`data-h="${book.h}" data-on`);
-const chips=(L,on,a,name)=>`<div class="chips" role="group" aria-label="${name}">${L.map(([v,t])=>`<button data-a="${a}" data-v="${esc(v)}" aria-pressed="${v===on}">${esc(t)}</button>`).join('')}</div>`;
+const chips=(L,on,a,name)=>`<div class="chips" role="group" aria-label="${name}">${L.map(([v,t,d])=>`<button data-a="${a}" data-v="${esc(v)}"${d?` style="border-bottom:4px solid ${deep(d)}"`:''} aria-pressed="${v===on}">${esc(t)}</button>`).join('')}</div>`;
 const list=L=>L.length<2?L.join(''):L.slice(0,-1).join(', ')+' et '+L.at(-1);
 // Une position, toutes les profondeurs. Rien n'oblige ces ranges à s'emboîter : une main qui varie
 // garde une case claire, avec une bande où chaque profondeur a toujours la même place
 // Repères all-in des tables combinées, et détail raise / all-in d'une position
 const markJam=(g,J)=>g.replace(/data-h="(\w+)" (data-on )?tabindex="(-?\d)" class="/g,(m,h)=>J.has(h)?m+'ai ':m);
 const jamText=(by,h,name,at,unit='')=>{const J=by.filter(p=>jam(p).includes(h));return!J.length?'':J.length===by.length?' Toujours all-in.':' All-in'+at+list(J.map(name))+unit+', raise ailleurs.'};
-const share=(p,c)=>{const n=count(p.h),j=count(jam(p));return j?`linear-gradient(90deg,${c} ${(n-j)/n*100}%,${COL[10]} 0)`:c};
+const share=(p,c)=>{const n=count(p.h),j=count(jam(p));return j?`linear-gradient(90deg,${c} ${(n-j)/n*100}%,#121826 0 calc(${(n-j)/n*100}% + 2px),${COL[10]} 0)`:c};
 const actList=p=>!p.h.length?'<p>Aucune main</p>':p.acts.length===1&&p.acts[0].n==='Raise'?`<p>${notation(p.h)}</p>`:p.acts.map((a,i)=>`<p class="act">${dot(i)}<span><b>${esc(a.n)} ${pct(count(a.h))} :</b> ${notation(a.h)}</span></p>`).join('');
 const turned=(p,q)=>{const J=jam(p).filter(h=>q.h.includes(h)&&!jam(q).includes(h)),R=jam(q).filter(h=>p.h.includes(h)&&!jam(p).includes(h));return(J.length?`<p><b>Passent all-in :</b> ${notation(J)}</p>`:'')+(R.length?`<p><b>Repassent en raise :</b> ${notation(R)}</p>`:'')};
 function byDepth(T){
   const E=T.filter(e=>e.d),P=[...new Map(E.flatMap(e=>e.pos).sort((a,b)=>a.at-b.at).map(p=>[p.n,p])).keys()],lost=T.length-E.length;
   const hint=lost?'<p>Les tables sans profondeur dans leur nom ne sont pas comptées ici.</p>':'';
   if(!P.length)return felt('<p>Choisis une position et compare ses opens selon la profondeur. Il te faut au moins une range d’ouverture avec sa profondeur dans le nom, par exemple « Opens 75 bb ».</p><button class="go" data-a="io">Importer une image</button>')+(hint?`<div class="in sec">${hint}</div>`:'');
-  const p=P.includes(book.p)?book.p:P[0],D=E.filter(e=>e.pos.some(x=>x.n===p)).map((e,i)=>({key:e.key,d:e.d,label:e.label,c:COL[1+i%7],i:1+i%7,h:e.pos.find(x=>x.n===p).h,acts:e.pos.find(x=>x.n===p).acts}));
+  const p=P.includes(book.p)?book.p:P[0],D=E.filter(e=>e.pos.some(x=>x.n===p)).map(e=>({key:e.key,d:e.d,label:e.label,c:deep(e.d),h:e.pos.find(x=>x.n===p).h,acts:e.pos.find(x=>x.n===p).acts}));
   const k=D.findIndex(x=>x.key===book.d),n=D.length,every=HANDS.filter(h=>D.every(x=>x.h.includes(h))),h=book.h,by=D.filter(x=>x.h.includes(h)),no=D.filter(x=>!x.h.includes(h)),dl=L=>list(L.map(x=>x.d))+' bb';
-  const shove=new Set(k<0?D.flatMap(jam):[]),own=k<0?{}:toSel(D[k].acts.map(a=>a.h));if(k>=0)TN=tints(D[k].acts.map(a=>a.n));
+  const shove=new Set(k<0?D.flatMap(jam):[]),own=k<0?{}:toSel(D[k].acts.map(a=>a.h));TN=k>=0?tints(D[k].acts.map(a=>a.n)):[6];
   const cells=HANDS.map((x,i)=>{
     const on=D.filter(y=>y.h.includes(x)),all=on.length===n,part=k<0&&on.length&&!all;
     const band=part?` style="background:linear-gradient(90deg,${D.map((y,j)=>`${y.h.includes(x)?y.c:'#fff'} ${j*100/n}% ${(j+1)*100/n}%`).join(',')}) bottom/100% 34% no-repeat,#fff"`:'';
@@ -312,9 +316,9 @@ function byDepth(T){
   const say=!h?'Touche une main pour voir à quelles profondeurs elle s’ouvre.':h+' : '+(!by.length?'fold':'ouverte')+(!by.length||!no.length?n>1?' à toutes les profondeurs':' à '+D[0].label:' à '+dl(by)+', fold à '+dl(no))+'.'+(by.length?jamText(by,h,x=>x.d,' à ',' bb'):'');
   const q=k>0?D[k-1]:null,more=q?D[k].h.filter(x=>!q.h.includes(x)):[],less=q?q.h.filter(x=>!D[k].h.includes(x)):[];
   return felt(`${chips(P.map(x=>[x,x]),p,'bpos','Position')}
-  <div class="pick"><div class="seg${n>4?' many':''}" role="group" aria-label="Profondeur"><button data-a="bdepth" data-v="" style="--c:${COL[0]}" aria-pressed="${k<0}">Toutes</button>${D.map((x,i)=>`<button data-a="bdepth" data-v="${esc(x.key)}" style="--c:${x.c}" aria-pressed="${i===k}">${esc(x.label)}</button>`).join('')}</div></div>
+  <div class="pick"><div class="seg${n>4?' many':''}" role="group" aria-label="Profondeur"><button data-a="bdepth" data-v="" style="--c:#fff" class="every" aria-pressed="${k<0}">Toutes</button>${D.map((x,i)=>`<button data-a="bdepth" data-v="${esc(x.key)}" style="--c:${x.c};--t:${deepInk(x.d)}" aria-pressed="${i===k}">${esc(x.label)}</button>`).join('')}</div></div>
   <div style="margin-inline:-12px">${markOn(`<div class="g ro" role="group" aria-label="Grille des 169 mains">${cells}</div>`)}</div><p class="read" role="status" style="min-height:0">${esc(say)}</p>`)+`
-  <div class="in sec">${n<2?`<p>${esc(p)} n’a qu’une profondeur pour l’instant. Ajoute une table à une autre profondeur pour comparer.</p>`:k<0?`<p>En bleu : ouverte à toutes les profondeurs. Bande de couleur en bas de la case : ouverte seulement à ces profondeurs, dans l’ordre des boutons.${shove.size?' Pointillé autour de la case : all-in à au moins une profondeur.':''}</p>`:''}${hint}
+  <div class="in sec">${n<2?`<p>${esc(p)} n’a qu’une profondeur pour l’instant. Ajoute une table à une autre profondeur pour comparer.</p>`:k<0?`<p>En gris : ouverte à toutes les profondeurs. Bande de couleur en bas de la case : ouverte seulement à ces profondeurs, dans l’ordre des boutons.${shove.size?' Pointillé autour de la case : all-in à au moins une profondeur.':''}</p>`:''}${hint}
   <h2>${k<0?esc(p)+' selon la profondeur':esc(p)+' ouvre '+pct(count(D[k].h))+' à '+esc(D[k].label)}</h2>
   ${k<0?D.map(x=>`<button class="share" data-a="bdepth" data-v="${esc(x.key)}"><b>${esc(x.label)}</b><span><u style="width:${count(x.h)/13.26}%;background:${share(x,x.c)}"></u></span><b>${pct(count(x.h))}</b></button>`).join('')+(n>1?`<p><b>À toutes les profondeurs (${pct(count(every))}) :</b> ${notation(every)||'aucune main'}</p>`:''):`${actList(D[k])}${q?`<p><b>En plus de ${esc(q.label)} :</b> ${notation(more)||'rien'}</p><p><b>En moins :</b> ${notation(less)||'rien'}</p>${turned(D[k],q)}`:''}<button class="alt" data-a="shelfat" data-v="${esc(D[k].key+'|'+p)}">Toutes les positions à ${esc(D[k].label)}</button>`}</div>`;
 }
@@ -389,7 +393,7 @@ opens(){
   const sel=k<0?Object.fromEntries(HANDS.map(x=>[x,first(x)]).filter(([,v])=>v>=0)):toSel(L[k].acts.map(a=>a.h)),shove=new Set(k<0?HANDS.filter(x=>first(x)>=0&&jam(L[first(x)]).includes(x)):[]),by=L.filter(p=>p.h.includes(h)),names=by.map(p=>p.n).join(', ');
   const say=!h?'Touche une main pour savoir qui l’ouvre.':h+' : '+(!by.length?'fold à toutes les positions':by.length===L.length?'ouverte à toutes les positions':by.length===1?'ouverte seulement en '+names:by[0]===L[L.length-by.length]?'ouverte à partir de '+by[0].n+' ('+names+')':'ouverte en '+names)+'.'+jamText(by,h,p=>p.n,' en ');
   const more=k>0?L[k].h.filter(x=>!L[k-1].h.includes(x)):[],less=k>0?L[k-1].h.filter(x=>!L[k].h.includes(x)):[],one=e.src.length===1&&e.src[0];
-  return felt(`${T.length>1?chips(T.map(x=>[x.key,x.label]),e.key,'book','Profondeur'):`<h2>${esc(e.label)}</h2>`}
+  return felt(`${T.length>1?chips(T.map(x=>[x.key,x.label,x.d]),e.key,'book','Profondeur'):`<h2>${esc(e.label)}</h2>`}
   <div class="pick"><div class="seg${L.length>4?' many':''}" role="group" aria-label="Position"><button data-a="pos" data-v="-1" style="--c:#fff" class="every" aria-pressed="${k<0}">Toutes</button>${L.map((a,i)=>`<button data-a="pos" data-v="${i}" style="--c:${COL[i]}" aria-pressed="${i===k}">${esc(a.n)}</button>`).join('')}</div></div>
   <div style="margin-inline:-12px">${markOn(markJam(grid(sel,k<0?L:L[k].acts,{}),shove))}</div><p class="read" role="status" style="min-height:0">${esc(say)}</p>`)+`
   <div class="in sec">${e.d?'':e.key==='?'?'<p>Ajoute la profondeur dans le nom de ces ranges, par exemple « Open CO 75 bb », pour les classer.</p>':`<label>Profondeur de cette table, en bb<span class="row"><input id="depth" type="number" inputmode="numeric" min="5" max="999" placeholder="75"><button class="alt" data-a="depth" data-v="${esc(one.id)}">Classer</button></span></label>`}
