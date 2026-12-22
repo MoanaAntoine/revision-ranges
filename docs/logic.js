@@ -76,13 +76,26 @@ function check(a,t){
   const score=exact?100:Math.min(99,Math.round(count(ok)/tot*100));
   return{ok,extra,miss,swap,exact,score,grade:exact?3:score>=90?2:1};
 }
-// « 3-bet = QQ+, AK / Call = JJ-22 », ou une notation simple
+// Range combinée : les calques se suivent (LJ > HJ > CO…), chacun n'a que les mains qu'il ajoute
+const MAX=8,POS=['UTG','UTG+1','UTG+2','LJ','HJ','CO','BU','SB','BB'];
+// Correction d'une étape : seules comptent les mains ajoutées par la position k
+function checkStep(sel,sol,k){
+  const pick=s=>Object.fromEntries(owned(s,k).map(h=>[h,k]));return check(pick(sel),pick(sol));
+}
+const totalSteps=L=>{
+  const n=f=>L.reduce((a,x)=>a+count(x[f]),0),ok=n('ok'),tot=ok+n('extra')+n('miss'),exact=tot===ok;
+  const score=exact?100:Math.min(99,Math.round(ok/tot*100));
+  return{miss:L.flatMap(x=>x.miss),extra:L.flatMap(x=>x.extra),swap:[],exact,score,grade:exact?3:score>=90?2:1};
+};
+// « 3-bet = QQ+, AK / Call = JJ-22 », « LJ = 55+ > HJ = 22+ », ou une notation simple
 function parseActs(text){
-  const P=text.split('/').map(x=>{const i=x.indexOf('=');return{n:i<0?'':x.slice(0,i).trim(),...parse(i<0?x:x.slice(i+1))}});
+  const seq=text.includes('>'),P=text.split(seq?'>':'/').map(x=>{const i=x.indexOf('=');return{n:i<0?'':x.slice(0,i).trim(),...parse(i<0?x:x.slice(i+1))}});
   const bad=P.flatMap(p=>p.bad),seen=new Set();
-  if(P.length>4)bad.push('4 actions au maximum');
+  if(P.length>MAX)bad.push(MAX+' au maximum');
+  // On peut écrire la range entière de chaque position : on ne garde que les mains nouvelles
+  if(seq){const u=new Set();P.forEach(p=>{p.set=new Set([...p.set].filter(h=>!u.has(h)));p.set.forEach(h=>u.add(h))})}
   P.forEach((p,i)=>{if(P.length>1&&!p.n)bad.push('nom de l’action '+(i+1));if(!p.set.size)bad.push((p.n||'range')+' vide');p.set.forEach(h=>{if(seen.has(h))bad.push(h+' dans deux actions');seen.add(h)})});
-  return{acts:P.map(p=>({n:p.n,h:p.set})),bad};
+  return{acts:P.map(p=>({n:p.n,h:p.set})),bad,seq};
 }
 // Journée qui bascule à 4 h du matin, heure locale
 const dayStart=(now,plus=0)=>{const d=new Date(now);if(d.getHours()<4)d.setDate(d.getDate()-1);d.setDate(d.getDate()+plus);d.setHours(4,0,0,0);return d.getTime()};

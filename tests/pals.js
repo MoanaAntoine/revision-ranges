@@ -43,4 +43,6 @@ await ami.tap('.item >> text=Open CO');await ami.tap('text=Modifier');A.match(aw
 // un simple lecteur : progression locale conservée
 const v=await client('u3','view');await tab(v,'Amis');await v.tap('text=Tout ajouter');await v.waitForTimeout(400);await v.reload();await v.waitForSelector('nav button');await v.waitForTimeout(400);await tab(v,'Ranges');A.equal(await v.locator('.item').count(),5);
 await v.setViewportSize({width:360,height:640});await tab(v,'Amis');A(await v.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+await tab(me,'Ranges');await me.tap('text=Importer, sauvegarder');await me.fill('#bulk','S | Pos | LJ = 99+ > HJ = 55+');await me.tap('[data-a=import]');await me.tap('.item >> text=Pos');await me.tap('text=Partager avec mes amis');await w(me);
+await tab(ami,'Amis');await ami.tap('.item >> text=Pos');await ami.tap('text=Ajouter à mes révisions');await w(ami);const sq=Object.entries(D).find(([k,r])=>k.startsWith('data/users/u2')&&r.name==='Pos')[1];A.equal(sq.seq,true);A.equal(sq.acts.length,2);A.equal(await ami.locator('text=Prendre sa nouvelle').count(),0);
 console.log('amis OK',errs);await b.close()})().catch(e=>{console.error(e);process.exit(1)})

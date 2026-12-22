@@ -3,7 +3,7 @@ const $=s=>document.querySelector(s),app=$('#app'),nav=$('#nav');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 const PACK=[['UTG','55+, A2s+, K9s+, QTs+, JTs, T9s, 98s, ATo+, KJo+'],['HJ','44+, A2s+, K7s+, Q9s+, J9s+, T9s, 98s, 87s, 76s, ATo+, KTo+, QJo'],['CO','22+, A2s+, K4s+, Q8s+, J8s+, T8s+, 97s+, 87s, 76s, 65s, A8o+, KTo+, QTo+, JTo'],['BTN','22+, A2s+, K2s+, Q3s+, J5s+, T6s+, 96s+, 85s+, 75s+, 64s+, 54s, A3o+, K8o+, Q9o+, J9o+, T9o'],['SB','22+, A2s+, K3s+, Q5s+, J7s+, T7s+, 97s+, 86s+, 75s+, 65s, 54s, A5o+, K9o+, QTo+, JTo']];
 const DEMO=['Défense BB','BB vs open BTN','BTN ouvre à 2,5 bb, SB passe. Que fais-tu en BB ?','3-bet = TT+, ATs+, A5s-A4s, KJs+, QJs, AJo+, KQo / Call = 99-22, A9s-A6s, A3s-A2s, KTs-K2s, QTs-Q4s, J7s+, T7s+, 96s+, 86s+, 75s+, 64s+, 53s+, 43s, ATo-A3o, KJo-K9o, Q9o+, J9o+, T9o, 98o'];
-const COL=['#2f6fe4','#14805a','#7a45c9','#a3387f'],NAMES=['3-bet','Call','4-bet','All-in'];
+const COL=['#2f6fe4','#14805a','#7a45c9','#a34f0a','#a3387f','#0f7488','#4b5a75','#6b6a00'],NAMES=['3-bet','Call','4-bet','All-in'];
 const GR=['','À revoir','Difficile','Bien','Facile'];
 
 /* ---------- Stockage : base privée du compte, sinon ce navigateur ---------- */
@@ -67,7 +67,9 @@ const acts=r=>r.acts?.length?r.acts.map(a=>({n:a.n,h:hands(a)})):[{n:'',h:hands(
 const solution=r=>toSel(acts(r).map(a=>a.h));
 const pack=A=>{const L=A.map(a=>({n:a.n,h:HANDS.filter(h=>new Set(a.h).has(h)).join(' ')})),u=new Set(A.flatMap(a=>[...a.h]));return{h:HANDS.filter(h=>u.has(h)).join(' '),acts:L.length>1?L:null}};
 const dot=k=>`<i class="dot" style="background:${COL[k]}"></i>`;
-const detail=A=>A.length<2?`${pct(count(A[0].h))} · ${notation(A[0].h)}`:A.map((a,k)=>`<span class="act">${dot(k)}<span><b>${esc(a.n)}</b> ${pct(count(a.h))} · ${notation(a.h)}</span></span>`).join('');
+// Part de mains jouées par la position k : ses mains et celles des positions d'avant
+const upto=(A,k)=>pct(A.slice(0,k+1).reduce((n,a)=>n+count(a.h),0));
+const detail=(A,seq)=>seq?A.map((a,k)=>`<span class="act">${dot(k)}<span><b>${esc(a.n)}</b> ${upto(A,k)} · ${k?'ajoute ':''}${notation(a.h)}</span></span>`).join(''):A.length<2?`${pct(count(A[0].h))} · ${notation(A[0].h)}`:A.map((a,k)=>`<span class="act">${dot(k)}<span><b>${esc(a.n)}</b> ${pct(count(a.h))} · ${notation(a.h)}</span></span>`).join('');
 const day=k=>store['d-'+k]||{k:'day',n:0,ok:0,nw:0};
 const perDay=()=>store.set?.perDay??5;
 const q=()=>{const n=Date.now();return queue(ranges(),n,perDay()-day(dayKey(n)).nw)};
@@ -78,7 +80,7 @@ const when=r=>{const s=r.s,n=Date.now();if(s.st==='new')return'Nouvelle';if(s.du
 
 /* ---------- Partage ---------- */
 const nick=()=>store.set?.nick||'';
-const myCard=()=>({k:'share',name:nick(),ranges:ranges().filter(r=>r.pub&&!r.from).sort((a,b)=>a.t-b.t).map(r=>({id:r.id,cat:r.cat,name:r.name,ask:r.ask||'',acts:acts(r).map(a=>({n:a.n,h:notation(a.h)}))}))});
+const myCard=()=>({k:'share',name:nick(),ranges:ranges().filter(r=>r.pub&&!r.from).sort((a,b)=>a.t-b.t).map(r=>({id:r.id,cat:r.cat,name:r.name,ask:r.ask||'',...(r.seq?{seq:true}:{}),acts:acts(r).map(a=>({n:a.n,h:notation(a.h)}))}))});
 let last='';
 const publish=()=>{if(!db||!uid)return toast('Le partage demande d’être connecté à ton compte Claude');const j=JSON.stringify(myCard());if(j.length>25e4)return toast('Trop de ranges partagées : retires-en quelques-unes');if(j===last)return;last=j;save('@');if(!nick())toast('Partagé. Choisis un pseudo dans Amis')};
 // Fiche d'un ami : contenu écrit par quelqu'un d'autre, donc tout est contrôlé
@@ -86,19 +88,19 @@ function readCard(u,d){
   if(d?.k!=='share'||!Array.isArray(d.ranges))return null;
   const txt=(x,n)=>typeof x==='string'?x.slice(0,n):'';
   return{u,name:txt(d.name,20)||'Ami sans pseudo',list:d.ranges.flatMap(r=>{
-    if(!r||typeof r.id!=='string'||!txt(r.name,1)||!Array.isArray(r.acts)||!r.acts.length||r.acts.length>4)return[];
+    if(!r||typeof r.id!=='string'||!txt(r.name,1)||!Array.isArray(r.acts)||!r.acts.length||r.acts.length>MAX)return[];
     const A=r.acts.map(a=>({n:txt(a?.n,14),...parse(txt(a?.h,3000))})),n=A.reduce((x,a)=>x+a.set.size,0);
     if(A.some(a=>a.bad.length||!a.set.size)||new Set(A.flatMap(a=>[...a.set])).size!==n)return[];
-    return[{u,rid:r.id,key:'u:'+u+'|'+r.id,cat:txt(r.cat,60)||'Sans groupe',name:txt(r.name,80),ask:txt(r.ask,300),...pack(A.map(a=>({n:a.n,h:a.set})))}];
+    return[{u,rid:r.id,key:'u:'+u+'|'+r.id,cat:txt(r.cat,60)||'Sans groupe',name:txt(r.name,80),ask:txt(r.ask,300),seq:r.seq===true&&A.length>1,...pack(A.map(a=>({n:a.n,h:a.set})))}];
   })};
 }
 const friends=()=>pals.filter(p=>p.u!==uid&&p.list.length);
 const pal=u=>pals.find(p=>p.u===u)?.name||'Un ami',de=u=>{const p=pals.find(p=>p.u===u);return p?'de '+p.name:'d’un ami'};
 const theirs=(u,rid)=>pals.find(p=>p.u===u)?.list.find(r=>r.rid===rid);
 const copyOf=r=>ranges().find(x=>x.from?.u===r.u&&x.from.id===r.rid);
-const sig=r=>JSON.stringify([r.cat,r.name,r.ask||'',acts(r)]);
+const sig=r=>JSON.stringify([r.cat,r.name,r.ask||'',acts(r),!!r.seq]);
 const newer=r=>{const t=r.from&&theirs(r.from.u,r.from.id);return t&&sig(t)!==sig(r)?t:null};
-const take=r=>{if(!copyOf(r))add(r.cat,r.name,r.ask,acts(r),{from:{u:r.u,id:r.rid}})};
+const take=r=>{if(!copyOf(r))add(r.cat,r.name,r.ask,acts(r),{seq:!!r.seq,from:{u:r.u,id:r.rid}})};
 const rng=id=>store[id]||S.guest||null;
 const guest=id=>id.startsWith('u:')?friends().flatMap(p=>p.list).find(r=>r.key===id):undefined;
 
@@ -113,11 +115,11 @@ function restore(text){
   const num=(x,v)=>Number.isFinite(x)?x:v,txt=(x,n)=>typeof x==='string'?x.slice(0,n):'',res={n:0,bad:0},known=new Set(HANDS);
   for(const[id,x]of Object.entries(d.store)){
     if(x?.k==='range'&&/^r-\w+$/.test(id)){
-      const L=(x.acts?.length?x.acts:[{n:'',h:x.h}]).slice(0,4).map(a=>({n:txt(a?.n,14),h:txt(a?.h,900).split(' ').filter(h=>known.has(h))})),s=x.s||{};
+      const L=(x.acts?.length?x.acts:[{n:'',h:x.h}]).slice(0,MAX).map(a=>({n:txt(a?.n,14),h:txt(a?.h,900).split(' ').filter(h=>known.has(h))})),s=x.s||{};
       if(!txt(x.name,1)||L.some(a=>!a.h.length)||new Set(L.flatMap(a=>a.h)).size!==L.reduce((n,a)=>n+a.h.length,0)){res.bad++;continue}
       res.n++;
       if(store[id]&&(store[id].s?.reps||0)>num(s.reps,0))continue;
-      put(id,{k:'range',cat:txt(x.cat,200)||'Sans groupe',name:txt(x.name,200),ask:txt(x.ask,1000),...pack(L),t:num(x.t,Date.now()),
+      put(id,{k:'range',cat:txt(x.cat,200)||'Sans groupe',name:txt(x.name,200),ask:txt(x.ask,1000),...pack(L),seq:x.seq===true&&L.length>1,t:num(x.t,Date.now()),
         s:{st:['new','learn','relearn','review'].includes(s.st)?s.st:'new',step:num(s.step,0),ivl:num(s.ivl,0),ease:num(s.ease,2.5),due:num(s.due,0),reps:num(s.reps,0),lapses:num(s.lapses,0)},
         miss:Object.fromEntries(Object.entries(x.miss||{}).filter(([h,n])=>known.has(h)&&Number.isFinite(n))),last:num(x.last,null),pub:x.pub===true,from:typeof x.from?.u==='string'&&typeof x.from.id==='string'?{u:x.from.u,id:x.from.id}:null});
     }else if(x?.k==='day'&&/^d-\d{4}-\d\d-\d\d$/.test(id)){if(num(x.n,0)>(store[id]?.n||0))put(id,{k:'day',n:num(x.n,0),ok:num(x.ok,0),nw:num(x.nw,0)})}
@@ -160,17 +162,17 @@ async function openImage(f){
 // Relit les couleurs dans le cadre ; garde les choix de l'utilisateur si les couleurs n'ont pas changé
 function readBox(keep){
   const R=readCells(IMG.full,IMG.box),G=guessRoles(R),old=IMG.R;
-  if(keep&&old)R.pal.forEach((p,i)=>{const j=old.pal.findIndex(o=>far(o.l,p.l)<.05);if(j>=0&&IMG.roles[j]<4)G.roles[i]=IMG.roles[j]});
-  IMG.R=R;IMG.roles=G.roles;IMG.names=G.names;IMG.bad=!G.roles.some(x=>x>=0);
+  if(keep&&old)R.pal.forEach((p,i)=>{const j=old.pal.findIndex(o=>far(o.l,p.l)<.05);if(j>=0&&IMG.roles[j]<MAX)G.roles[i]=IMG.roles[j]});
+  IMG.R=R;IMG.roles=G.roles;IMG.names=G.names;IMG.seq=G.seq;IMG.bad=!G.roles.some(x=>x>=0);
 }
 function fromImage(){
   const used=[...new Set(IMG.roles)].filter(x=>x>=0).sort(),map=IMG.roles.map(x=>used.indexOf(x));
   if(!used.length)return toast('Choisis au moins une couleur jouée');
   const{sel,doubt}=toRange(IMG.R,map),b=IMG.box,cut=document.createElement('canvas');
   cut.width=560;cut.height=Math.max(1,Math.round(560*b.h/b.w));cut.getContext('2d').drawImage(IMG.c,b.x,b.y,b.w,b.h,0,0,cut.width,cut.height);
-  const A=used.map(k=>({n:used.length>1?IMG.names[k]||'Action '+(k+1):'',h:''}));A.forEach((a,k)=>a.h=notation(owned(sel,k)));
+  const A=used.map(k=>({n:used.length>1?IMG.names[k]||(IMG.seq?'Position ':'Action ')+(k+1):'',h:''}));A.forEach((a,k)=>a.h=notation(owned(sel,k)));
   const f=S.f||IMG.f||{name:'',ask:'',cat:'',pub:!!store.set?.pub};
-  to('edit',{sel,act:0,mode:'m',chk:doubt,cut:cut.toDataURL('image/jpeg',.8),f:{...f,acts:A}});
+  to('edit',{sel,act:0,mode:'m',chk:doubt,cut:cut.toDataURL('image/jpeg',.8),f:{...f,acts:A,seq:IMG.seq&&A.length>1}});
 }
 const frame=()=>{const b=IMG.box,p=(v,t)=>v/t*100+'%',{width:W,height:H}=IMG.c;
   const e=$('#frame');e.style.cssText=`left:${p(b.x,W)};top:${p(b.y,H)};width:${p(b.w,W)};height:${p(b.h,H)}`};
@@ -195,17 +197,21 @@ const grid=(sel,A,res,sol)=>{
 const mini=L=>`<svg viewBox="0 0 13 13" aria-hidden="true">${L.map((l,k)=>{const s=new Set(l);return`<path fill="${COL[k]}" d="${HANDS.map((x,i)=>s.has(x)?`M${i%13} ${i/13|0}h1v1h-1z`:'').join('')}"/>`}).join('')}</svg>`;
 const minis=r=>mini(acts(r).map(a=>a.h));
 const chkText=()=>S.chk?.length?'À vérifier, couleurs mélangées dans la case : '+S.chk.join(', ')+'.':'';
+const isSeq=()=>!!(S.view==='edit'?S.f.seq:rng(S.id)?.seq);
 const curActs=()=>S.view==='edit'?S.f.acts:acts(rng(S.id));
 const paint=(sel,pre)=>{const A=curActs();document.querySelectorAll('.g button').forEach(b=>{const h=b.dataset.h;b.className=cls(h,sel[h])+(h===pre?' pre':'');b.setAttribute('aria-label',h+' '+label(A,sel[h]))});read(sel,pre)};
 const read=(sel,pre)=>{
   const e=$('#read'),A=curActs(),L=owned(sel,S.act);
-  if(e)e.textContent=(pre?pre+' · ':'')+(A.length>1?A[S.act].n+' ':'')+pct(count(L))+' · '+(notation(L)||(A.length>1?'aucune main':'range vide'));
+  if(e)e.textContent=(pre?pre+' · ':'')+(isSeq()?A[S.act].n+' '+pct(count(HANDS.filter(h=>sel[h]<=S.act)))+' · '+(S.act?'ajoute ':'')+(notation(L)||'aucune main'):(A.length>1?A[S.act].n+' ':'')+pct(count(L))+' · '+(notation(L)||(A.length>1?'aucune main':'range vide')));
   const u=$('#undo');if(u)u.disabled=!undo.length;
 };
 const setSel=(s,keep)=>{if(!keep)undo.push(S.sel);if(S.chk){S.chk=S.chk.filter(h=>s[h]===S.sel[h]);if($('#chk'))$('#chk').textContent=chkText()}S.sel=s;paint(s);if(S.view==='edit'){S.f.acts.forEach((a,k)=>{a.h=notation(owned(s,k));$('#a-h-'+k).value=a.h});$('#bad').textContent=''}};
 let drag=null;
 const cell=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest?.('.g button')?.dataset.h;
+// Dans une range combinée, les positions déjà validées ne bougent plus
+const locked=h=>S.view==='quiz'&&S.step!==undefined&&S.sel[h]<S.step;
 const trial=(h,first)=>{
+  if(h&&locked(h)){if(first)drag.val=true;return paint(drag.now,h)}
   if(S.mode==='b')drag.now=h?tapBottom(S.sel,h,S.act):{...S.sel};
   else if(h){if(first)drag.val=drag.now[h]!==S.act;if(drag.val)drag.now[h]=S.act;else if(drag.now[h]===S.act)delete drag.now[h]}
   paint(drag.now,h);
@@ -220,8 +226,8 @@ app.addEventListener('keydown',e=>{
 });
 const modeName=()=>S.mode==='b'?'Par bottom':'Par main';
 const tools=()=>{const A=curActs();return A.length<2?`<div class="seg"><button data-a="mode" data-v="b" aria-pressed="${S.mode==='b'}">Par bottom</button><button data-a="mode" data-v="m" aria-pressed="${S.mode==='m'}">Main par main</button></div>`
-  :`<div class="pick"><div class="seg">${A.map((a,k)=>`<button data-a="act" data-v="${k}" style="--c:${COL[k]}" aria-pressed="${k===S.act}">${esc(a.n)||'Action '+(k+1)}</button>`).join('')}</div><button class="alt" id="swapmode" data-a="mode" aria-label="Changer le mode de saisie">${modeName()}</button></div>`};
-const hint=()=>(S.mode==='b'?'Touche la main la plus faible : tout se remplit au-dessus. Retouche-la pour effacer.':'Touche ou glisse pour ajouter ou retirer des mains une à une.')+(curActs().length>1?' Choisis l’action avant de peindre ; une main non peinte est un fold.':'');
+  :`<div class="pick"><div class="seg${A.length>4?' many':''}">${A.map((a,k)=>`<button data-a="act" data-v="${k}" style="--c:${COL[k]}" aria-pressed="${k===S.act}"${S.step!==undefined&&k!==S.act?' disabled':''}>${esc(a.n)||'Action '+(k+1)}</button>`).join('')}</div><button class="alt" id="swapmode" data-a="mode" aria-label="Changer le mode de saisie">${modeName()}</button></div>`};
+const hint=()=>(S.mode==='b'?'Touche la main la plus faible : tout se remplit au-dessus. Retouche-la pour effacer.':'Touche ou glisse pour ajouter ou retirer des mains une à une.')+(S.step!==undefined?(S.step?' Les positions précédentes sont déjà posées.':''):isSeq()?' Choisis la position, puis peins seulement les mains qu’elle ajoute aux précédentes.':curActs().length>1?' Choisis l’action avant de peindre ; une main non peinte est un fold.':'');
 
 /* ---------- Écrans ---------- */
 const V={
@@ -234,38 +240,38 @@ home(){
   <div class="in sec"><div class="trio"><p><b>${st}</b>jour${st>1?'s':''} d’affilée</p><p><b>${d.n}</b>réponse${d.n>1?'s':''} ce jour</p><p><b>${all.length}</b>range${all.length>1?'s':''}</p></div>
   ${deskBtn()}${solo&&Date.now()-(store.set?.bk||Math.min(...all.map(r=>r.t)))>14*DAY?'<button class="alt" data-a="io">Pense à sauvegarder ta progression</button>':''}<h2>7 prochains jours</h2>${bars([...Array(7)].map((_,i)=>[i?dl(i):'Auj.',i?all.filter(r=>r.s.st==='review'&&r.s.due>=dayStart(Date.now(),i)&&r.s.due<dayStart(Date.now(),i+1)).length:n]))}</div>`},
 quiz(){
-  const r=rng(S.id),res=S.res,L=acts(r),sol=solution(r),multi=L.length>1,s={...NEW,...r.s},now=Date.now();
-  const top=`<div class="top" style="margin-bottom:-14px"><button data-a="quit">Quitter</button><span>${S.free?'Entraînement libre':plural(q().all.length,'range')+' à faire'}</span></div><div><p style="font-size:14px">${esc(r.cat)}</p><h2>${esc(r.name)}</h2>${res?`<h1 tabindex="-1" id="verdict" style="margin-top:6px">${res.exact?'Range exacte':res.score>=90?'Presque : '+res.score+' %':'À retravailler : '+res.score+' %'}</h1>`:r.ask?`<p>${esc(r.ask)}</p>`:''}</div>`;
+  const r=rng(S.id),res=S.res,L=acts(r),k=S.step,seq=k!==undefined,full=solution(r),sol=seq?Object.fromEntries(Object.entries(full).filter(([,v])=>v<=k)):full,multi=L.length>1&&!seq,end=!seq||k===L.length-1,tot=S.tot||res,s={...NEW,...r.s},now=Date.now();
+  const top=`<div class="top" style="margin-bottom:-14px"><button data-a="quit">Quitter</button><span>${S.free?'Entraînement libre':plural(q().all.length,'range')+' à faire'}</span></div><div><p style="font-size:14px">${esc(r.cat)}</p><h2>${esc(r.name)}</h2>${res?`<h1 tabindex="-1" id="verdict" style="margin-top:6px">${seq?esc(L[k].n)+' : ':''}${res.exact?seq?'exact':'Range exacte':(seq?'':res.score>=90?'Presque : ':'À retravailler : ')+res.score+' %'}</h1>`:seq?`<p><b>${k?'Et '+esc(L[k].n)+' ? Ajoute ses mains à celles de '+esc(L[k-1].n)+'.':'Commence par '+esc(L[0].n)+'.'}</b></p>`:r.ask?`<p>${esc(r.ask)}</p>`:''}</div>`;
   if(!res)return`<div class="felt" style="padding:0"><div class="in quiz">${top}${tools()}<div style="margin-inline:-12px;width:auto">${grid(S.sel,L)}</div><div id="read" class="read"></div><p id="hint" style="font-size:15px">${hint()}</p><div class="foot row" style="flex-wrap:nowrap"><button class="alt" id="undo" data-a="undo">Annuler</button><button class="alt" data-a="clear">Vider</button><button class="go" style="width:auto" data-a="check">Valider</button></div></div></div>`;
   const li=(c,t,h)=>h.length?`<div><i style="background:${c}"></i><p><b>${t}</b> (${count(h)} combos) : ${notation(h)}</p></div>`:'';
   const mix=L.flatMap((a,x)=>L.map((b,y)=>li(`linear-gradient(135deg,${COL[x]} 50%,${COL[y]} 50%)`,`${esc(a.n)} au lieu de ${esc(b.n)}`,res.swap.filter(h=>S.sel[h]===x&&sol[h]===y)))).join('');
   const lost=L.map((a,k)=>li('var(--gold)',multi?'Oubliées en '+esc(a.n):'Oubliées',res.miss.filter(h=>sol[h]===k))).join('');
-  return`<div class="felt" style="padding:0"><div class="in quiz">${top}<div style="margin-inline:-12px;width:auto">${S.sol?grid(sol,L,{}):grid(S.sel,L,res,sol)}</div>${res.exact?'':`<div class="seg"><button data-a="see" data-v="" aria-pressed="${!S.sol}">Mes erreurs</button><button data-a="see" data-v="1" aria-pressed="${!!S.sol}">Solution</button></div>`}
-  <div class="fix">${mix}${lost}${li('var(--red)',multi?'En trop (fold)':'En trop',res.extra)}${L.map((a,k)=>`<div><i style="background:${COL[k]}"></i><p><b>Solution${multi?' '+esc(a.n):''}</b> (${pct(count(a.h))}) : ${notation(a.h)}</p></div>`).join('')}</div>
-  <div class="foot">${S.free?`<div class="row"><button class="alt" data-a="again">Recommencer</button><button class="go" style="width:auto" data-a="quit">Terminer</button></div>`:`<p>Revoir cette range dans :</p><div class="grades">${[1,2,3,4].map(g=>`<button data-a="grade" data-v="${g}" class="${g===res.grade?'sug':''}">${GR[g]}<span>${delay(schedule(s,g,now),now)}</span></button>`).join('')}</div>`}</div></div></div>`},
+  return`<div class="felt" style="padding:0"><div class="in quiz">${top}<div style="margin-inline:-12px;width:auto">${S.sol?grid(sol,L,{}):grid(S.sel,L,res,sol)}</div>${seq&&end?`<p><b>Toute la table : ${tot.score} %</b> · ${S.log.map((x,i)=>esc(L[i].n)+' '+x.score+' %').join(', ')}</p>`:''}${res.exact?'':`<div class="seg"><button data-a="see" data-v="" aria-pressed="${!S.sol}">Mes erreurs</button><button data-a="see" data-v="1" aria-pressed="${!!S.sol}">Solution</button></div>`}
+  <div class="fix">${mix}${lost}${li('var(--red)',multi?'En trop (fold)':'En trop',res.extra)}${(seq?[L[k]]:L).map((a,j)=>`<div><i style="background:${COL[seq?k:j]}"></i><p><b>${seq?esc(a.n)+(k?' ajoute':''):'Solution'}${multi?' '+esc(a.n):''}</b> (${pct(count(a.h))}) : ${notation(a.h)}</p></div>`).join('')}</div>
+  <div class="foot">${!end?`<button class="go" data-a="step">Continuer avec ${esc(L[k+1].n)}</button>`:S.free?`<div class="row"><button class="alt" data-a="again">Recommencer</button><button class="go" style="width:auto" data-a="quit">Terminer</button></div>`:`<p>Revoir cette range dans :</p><div class="grades">${[1,2,3,4].map(g=>`<button data-a="grade" data-v="${g}" class="${g===tot.grade?'sug':''}">${GR[g]}<span>${delay(schedule(s,g,now),now)}</span></button>`).join('')}</div>`}</div></div></div>`},
 lib(){
   const f=(S.find||'').toLowerCase(),cats={};
   ranges().filter(r=>(r.cat+' '+r.name+' '+r.ask).toLowerCase().includes(f)).sort((a,b)=>a.t-b.t).forEach(r=>(cats[r.cat]??=[]).push(r));
   return`<div class="felt"><div class="in" style="display:grid;gap:14px"><h1>Mes ranges</h1><div class="row"><button class="alt" data-a="new">Créer</button><button class="alt" data-a="io">Importer, sauvegarder</button></div></div></div><div class="in sec"><input id="find" type="search" placeholder="Rechercher" aria-label="Rechercher une range" value="${esc(S.find)}">
-  ${Object.entries(cats).map(([c,L])=>`<section><h2 style="padding-bottom:10px">${esc(c)}</h2>${L.map(r=>`<button class="item" data-a="open" data-v="${esc(r.id)}">${minis(r)}<span><b>${esc(r.name)}</b><em>${r.acts?.length?acts(r).map(a=>esc(a.n)+' '+pct(count(a.h))).join(', '):pct(count(hands(r)))}${r.last!=null?' · dernier score '+Number(r.last)+' %':''}${r.from?' · '+esc(de(r.from.u)):r.pub?' · partagée':''}</em></span><em>${newer(r)?'<span class="due">Modifiée</span>':when(r)}</em></button>`).join('')}</section>`).join('')||`<p>${f?'Aucune range ne correspond.':'Aucune range pour l’instant.'}</p>`}</div>`},
+  ${Object.entries(cats).map(([c,L])=>`<section><h2 style="padding-bottom:10px">${esc(c)}</h2>${L.map(r=>`<button class="item" data-a="open" data-v="${esc(r.id)}">${minis(r)}<span><b>${esc(r.name)}</b><em>${r.acts?.length?acts(r).map((a,k,A)=>esc(a.n)+' '+(r.seq?upto(A,k):pct(count(a.h)))).join(', '):pct(count(hands(r)))}${r.last!=null?' · dernier score '+Number(r.last)+' %':''}${r.from?' · '+esc(de(r.from.u)):r.pub?' · partagée':''}</em></span><em>${newer(r)?'<span class="due">Modifiée</span>':when(r)}</em></button>`).join('')}</section>`).join('')||`<p>${f?'Aucune range ne correspond.':'Aucune range pour l’instant.'}</p>`}</div>`},
 show(){
   const r=rng(S.id),g=S.guest,up=!g&&newer(r),got=g&&copyOf(g),m=Object.entries(r.miss||{}).sort((a,b)=>b[1]-a[1]).slice(0,8);
-  return`<div class="felt"><div class="in" style="display:grid;gap:10px"><div class="top" style="margin-top:-12px"><button data-a="tab" data-v="${g?'pals':'lib'}">Retour</button>${g?'':'<button data-a="edit">Modifier</button>'}</div><p>${esc(r.cat)}${g||r.from?' · '+esc(de(g?g.u:r.from.u)):''}</p><h1>${esc(r.name)}</h1>${r.ask?`<p>${esc(r.ask)}</p>`:''}<div style="margin-inline:-12px">${grid(solution(r),acts(r),{})}</div><div class="read">${detail(acts(r))}</div>${g?(got?'<p>Déjà dans tes révisions.</p>':'<button class="go" data-a="take">Ajouter à mes révisions</button>')+'<button class="alt" data-a="free">M’entraîner sans noter</button>':(up?`<p>${esc(pal(r.from.u))} a modifié cette range.</p><button class="go" data-a="update">Prendre sa nouvelle version</button>`:'')+`<button class="${up?'alt':'go'}" data-a="free">M’entraîner sans noter</button>`+(r.from||solo?'':`<button class="alt" data-a="pub">${r.pub?'Ne plus partager':'Partager avec mes amis'}</button>`)}</div></div>
+  return`<div class="felt"><div class="in" style="display:grid;gap:10px"><div class="top" style="margin-top:-12px"><button data-a="tab" data-v="${g?'pals':'lib'}">Retour</button>${g?'':'<button data-a="edit">Modifier</button>'}</div><p>${esc(r.cat)}${g||r.from?' · '+esc(de(g?g.u:r.from.u)):''}</p><h1>${esc(r.name)}</h1>${r.ask?`<p>${esc(r.ask)}</p>`:''}<div style="margin-inline:-12px">${grid(solution(r),acts(r),{})}</div><div class="read">${detail(acts(r),r.seq)}</div>${g?(got?'<p>Déjà dans tes révisions.</p>':'<button class="go" data-a="take">Ajouter à mes révisions</button>')+'<button class="alt" data-a="free">M’entraîner sans noter</button>':(up?`<p>${esc(pal(r.from.u))} a modifié cette range.</p><button class="go" data-a="update">Prendre sa nouvelle version</button>`:'')+`<button class="${up?'alt':'go'}" data-a="free">M’entraîner sans noter</button>`+(r.from||solo?'':`<button class="alt" data-a="pub">${r.pub?'Ne plus partager':'Partager avec mes amis'}</button>`)}</div></div>
   ${g?'':`<div class="in sec"><p>Prochaine révision : ${when({s:{...NEW,...r.s}})}. ${plural(r.s?.reps||0,'réponse')}, ${plural(r.s?.lapses||0,'oubli')}.</p>${m.length?`<h3>Mains les plus ratées</h3><p>${m.map(([h,n])=>esc(h)+' ('+Number(n)+')').join(', ')}</p>`:''}</div>`}`},
 edit(){
   const f=S.f,cats=[...new Set(ranges().map(r=>r.cat))];
   return`<div class="felt"><div class="in" style="display:grid;gap:12px"><div class="top" style="margin-top:-12px"><button data-a="back">Annuler</button><button id="undo" data-a="undo">Défaire</button></div><h1>${S.id?'Modifier la range':S.cut?'Vérifie la table':'Nouvelle range'}</h1><div style="margin-inline:-12px">${grid(S.sel,f.acts)}</div><div id="read" class="read"></div>${tools()}${S.cut?`<p id="chk" class="chktxt">${chkText()}</p>`:''}<p id="hint">${hint()}</p></div></div>
-  <div class="in sec">${S.cut?`<h2>Ton image</h2><img class="cut" src="${esc(S.cut)}" alt="Grille lue dans ton image">${IMG?'<button class="alt" data-a="reimg">Corriger la lecture de l’image</button>':''}`:''}${f.acts.map((a,k)=>`<div class="actrow">${f.acts.length>1?`<div class="row" style="flex-wrap:nowrap;align-items:end"><label><span>${dot(k)} Action ${k+1}</span><input id="a-n-${k}" maxlength="14" value="${esc(a.n)}"></label><button class="alt" style="flex:none" data-a="rmact" data-v="${k}">Retirer</button></div>`:''}<label>${f.acts.length>1?'<small>Ses mains</small>':'Notation <small>Dessine sur la grille ou colle le texte de ton solveur : 22+, A9s+, A5s-A2s, KQo</small>'}<textarea id="a-h-${k}" spellcheck="false" autocapitalize="off">${esc(a.h)}</textarea></label></div>`).join('')}${f.acts.length<4?`<button class="alt" data-a="addact">Ajouter une action${f.acts.length<2?' (3-bet, call…)':''}</button>`:''}<p id="bad" class="err" role="status"></p>
+  <div class="in sec">${S.cut?`<h2>Ton image</h2><img class="cut" src="${esc(S.cut)}" alt="Grille lue dans ton image">${IMG?'<button class="alt" data-a="reimg">Corriger la lecture de l’image</button>':''}`:''}${f.acts.map((a,k)=>`<div class="actrow">${f.acts.length>1?`<div class="row" style="flex-wrap:nowrap;align-items:end"><label><span>${dot(k)} ${f.seq?'Position':'Action'} ${k+1}</span><input id="a-n-${k}" maxlength="14" value="${esc(a.n)}"></label><button class="alt" style="flex:none" data-a="rmact" data-v="${k}">Retirer</button></div>`:''}<label>${f.acts.length>1?`<small>${f.seq&&k?'Mains ajoutées aux positions précédentes (tu peux coller sa range entière)':'Ses mains'}</small>`:'Notation <small>Dessine sur la grille ou colle le texte de ton solveur : 22+, A9s+, A5s-A2s, KQo</small>'}<textarea id="a-h-${k}" spellcheck="false" autocapitalize="off">${esc(a.h)}</textarea></label></div>`).join('')}${f.acts.length<MAX?(f.seq?'':`<button class="alt" data-a="addact">Ajouter une action${f.acts.length<2?' (3-bet, call…)':''}</button>`)+(f.seq||f.acts.length<2?`<button class="alt" data-a="addact" data-v="seq">Ajouter une position${f.seq?'':' (LJ, puis HJ, CO…)'}</button>`:''):''}${f.acts.length>1?`<label class="tick"><input type="checkbox" id="f-seq"${f.seq?' checked':''}> Exercice position par position</label>`:''}<p id="bad" class="err" role="status"></p>
   <label>Nom<input id="f-name" value="${esc(f.name)}" placeholder="BB call vs BTN 2,5x"></label><label>Situation posée en question <small>Facultatif</small><input id="f-ask" value="${esc(f.ask)}" placeholder="BTN ouvre 2,5 bb, tu es en BB. Que calls-tu ?"></label><label>Groupe<input id="f-cat" list="cats" value="${esc(f.cat)}" placeholder="Défense BB"></label><datalist id="cats">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
   ${S.id&&store[S.id].from?`<p>Cette range vient ${esc(de(store[S.id].from.u))}. Si tu la modifies, elle devient la tienne et ne suivra plus ses changements.</p>`:''}${solo?'':`<label class="tick"><input type="checkbox" id="f-pub"${f.pub?' checked':''}> Partager avec mes amis</label>`}
   <button class="go" data-a="store">Enregistrer</button>${S.id?`<div class="row"><button class="alt" data-a="reset">Remettre à zéro</button><button class="alt err" data-a="del">Supprimer</button></div>`:''}</div>`},
 img(){
   const{pal}=IMG.R,m=toRange(IMG.R,IMG.roles).sel,n=Math.max(1,...IMG.roles.map(x=>x+1));
   return`<div class="felt"><div class="in" style="display:grid;gap:14px"><div class="top" style="margin-top:-12px"><button data-a="io">Retour</button></div><h1>Lire l’image</h1><p>Place les deux poignées sur les coins de la grille, bord de AA et bord de 22.</p><div id="pic"><img src="${IMG.url}" alt="Ton image" draggable="false"><div id="frame"><i data-k="a" tabindex="0" role="button" aria-label="Coin haut gauche, flèches pour déplacer"></i><i data-k="b" tabindex="0" role="button" aria-label="Coin bas droit, flèches pour déplacer"></i></div></div></div></div>
-  <div class="in sec"><h2>Que veut dire chaque couleur ?</h2>${pal.map((p,i)=>`<label class="hue"><i style="background:rgb(${p.rgb.join()})"></i><span>${plural(p.c,'main')}</span><select id="hue-${i}">${[-1,0,1,2,3].filter(k=>k<=n).map(k=>`<option value="${k}"${IMG.roles[i]===k?' selected':''}>${k<0?'Fold':esc(IMG.names[k]||'Action '+(k+1))}</option>`).join('')}</select></label>`).join('')}
-  <h2>Résultat</h2><div style="width:min(100%,260px);margin:auto" id="res">${mini([0,1,2,3].map(k=>owned(m,k)))}</div><button class="go" data-a="useimg">Continuer vers la table</button><label class="pickfile">Choisir une autre image<input type="file" id="photo" accept="image/*"></label></div>`},
+  <div class="in sec"><h2>Que veut dire chaque couleur ?</h2>${pal.map((p,i)=>`<label class="hue"><i style="background:rgb(${p.rgb.join()})"></i><span>${plural(p.c,'main')}</span><select id="hue-${i}">${[-1,0,1,2,3,4,5,6,7].filter(k=>k<=n).map(k=>`<option value="${k}"${IMG.roles[i]===k?' selected':''}>${k<0?'Fold':esc(IMG.names[k]||(IMG.seq?'Position ':'Action ')+(k+1))}</option>`).join('')}</select></label>`).join('')}
+  <h2>Résultat</h2><div style="width:min(100%,260px);margin:auto" id="res">${mini(COL.map((_,k)=>owned(m,k)))}</div><button class="go" data-a="useimg">Continuer vers la table</button><label class="pickfile">Choisir une autre image<input type="file" id="photo" accept="image/*"></label></div>`},
 io(){return`<div class="felt"><div class="in"><div class="top" style="margin-top:-12px"><button data-a="tab" data-v="lib">Retour</button></div><h1>Importer, sauvegarder</h1></div></div><div class="in sec"><h2>Depuis une image</h2><p>Une capture d’écran de ta table de range : l’app la préremplit, tu vérifies et tu enregistres. L’image reste sur ton appareil.</p><label class="pickfile main">Choisir une image<input type="file" id="photo" accept="image/*"></label><h2>Sauvegarde complète</h2><p>Tes ranges et toute ta progression.${solo?' Elles n’existent que sur cet appareil : garde une copie ailleurs, par exemple dans ton Drive.':''}</p>${solo?'<button class="alt" data-a="file">Enregistrer un fichier</button>':''}<button class="alt" data-a="full">Copier la sauvegarde complète</button><label class="pickfile">Restaurer un fichier<input type="file" id="restore" accept=".json,.txt,application/json,text/plain"></label><p><small>Pour restaurer une sauvegarde copiée, colle-la dans le champ ci-dessous. Restaurer n’efface rien : l’app garde la version la plus avancée de chaque range.</small></p>
-  <h2>Importer du texte</h2><label>Une range par ligne <small>Groupe | Nom | Notation, avec une situation facultative à la fin. Plusieurs actions : 3-bet = QQ+, AK / Call = JJ-22</small><textarea id="bulk" rows="9" spellcheck="false" placeholder="Défense BB | 3-bet vs BTN | TT+, AJs+, A5s-A4s, AQo+ | BTN ouvre 2,5 bb. Que 3-bettes-tu ?">${esc(S.bulk)}</textarea></label><p id="bad" class="err" role="status"></p><button class="go" data-a="import">Importer</button><button class="alt" data-a="demo">Ajouter l’exemple BB vs BTN (3-bet, call)</button><button class="alt" data-a="copy">Copier mes ranges en texte</button><p><small>Cette copie sert à envoyer tes ranges à quelqu’un. Elle ne contient pas ta progression.</small></p></div>`},
+  <h2>Importer du texte</h2><label>Une range par ligne <small>Groupe | Nom | Notation, avec une situation facultative à la fin. Plusieurs actions : 3-bet = QQ+, AK / Call = JJ-22. Positions successives : LJ = 55+ &gt; HJ = 22+</small><textarea id="bulk" rows="9" spellcheck="false" placeholder="Défense BB | 3-bet vs BTN | TT+, AJs+, A5s-A4s, AQo+ | BTN ouvre 2,5 bb. Que 3-bettes-tu ?">${esc(S.bulk)}</textarea></label><p id="bad" class="err" role="status"></p><button class="go" data-a="import">Importer</button><button class="alt" data-a="demo">Ajouter l’exemple BB vs BTN (3-bet, call)</button><button class="alt" data-a="copy">Copier mes ranges en texte</button><p><small>Cette copie sert à envoyer tes ranges à quelqu’un. Elle ne contient pas ta progression.</small></p></div>`},
 pals(){
   const F=friends(),mine=ranges().filter(r=>!r.from),n=mine.filter(r=>r.pub).length;
   return`<div class="felt"><div class="in" style="display:grid;gap:14px"><h1>Ranges entre amis</h1><p>Vous partagez les ranges, jamais les résultats : tes réponses, scores et dates de révision restent à toi.</p>
@@ -289,7 +295,7 @@ function draw(top){
   if(S.view==='img')frame();if(S.sel&&!S.res)read(S.sel);if(top)scrollTo(0,0);
 }
 const to=(view,x={})=>{S={mode:S.mode,view,...x};undo=[];$('#toast').textContent='';draw(true)};
-const ask=(id,free)=>to('quiz',{id,guest:S.guest?.key===id?S.guest:undefined,sel:{},act:0,free:!!free});
+const ask=(id,free)=>to('quiz',{id,...((store[id]||S.guest)?.seq?{step:0,log:[]}:{}),guest:S.guest?.key===id?S.guest:undefined,sel:{},act:0,free:!!free});
 const next=()=>{const c=q().all;c.length?ask((c.find(r=>r.id!==S.id)&&c[0].id===S.id&&c[0].s.due>Date.now()?c.find(r=>r.id!==S.id):c[0]).id):to('home')};
 // Deux touches pour les actions irréversibles
 const twice=(b,k,m)=>{if(sure===k)return true;sure=k;b.textContent=m;return false};
@@ -300,23 +306,26 @@ const A={
   new:()=>to('edit',{sel:{},act:0,f:{name:'',ask:'',cat:'',pub:!!store.set?.pub,acts:[{n:'',h:''}]}}),
   act(v){S.act=+v;document.querySelectorAll('[data-a=act]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));read(S.sel)},
   see(v){S.sol=!!v;draw()},
-  addact(){const L=S.f.acts;if(L.length===1&&!L[0].n)L[0].n=NAMES[0];L.push({n:NAMES.find(n=>!L.some(a=>a.n===n))||'Action '+(L.length+1),h:''});S.act=L.length-1;undo=[];draw(true);toast('Peins maintenant les mains de cette action')},
-  rmact(v,b){if(S.f.acts[v].h&&!twice(b,'x'+v,'Retirer ses mains ?'))return;S.f.acts.splice(+v,1);S.sel=fromText();S.act=0;undo=[];draw()},
-  edit(){const r=store[S.id];to('edit',{id:S.id,sel:solution(r),act:0,f:{name:r.name,ask:r.ask,cat:r.cat,pub:!!r.pub,acts:acts(r).map(a=>({n:a.n,h:notation(a.h)}))}})},
+  addact(v){const L=S.f.acts;if(v)S.f.seq=true;const N=S.f.seq?POS:NAMES;if(L.length===1&&!L[0].n)L[0].n=S.f.seq?'LJ':NAMES[0];L.push({n:(S.f.seq?POS.slice(POS.indexOf(L.at(-1).n)+1):N).find(n=>!L.some(a=>a.n===n))||'Action '+(L.length+1),h:''});S.act=L.length-1;undo=[];draw(true);toast(S.f.seq?'Peins les mains que cette position ajoute':'Peins maintenant les mains de cette action')},
+  rmact(v,b){if(S.f.acts[v].h&&!twice(b,'x'+v,'Retirer ses mains ?'))return;S.f.acts.splice(+v,1);if(S.f.acts.length<2)S.f.seq=false;S.sel=fromText();S.act=0;undo=[];draw()},
+  edit(){const r=store[S.id];to('edit',{id:S.id,sel:solution(r),act:0,f:{name:r.name,ask:r.ask,cat:r.cat,pub:!!r.pub,seq:!!r.seq,acts:acts(r).map(a=>({n:a.n,h:notation(a.h)}))}})},
   open:v=>{const g=guest(v);if(g||store[v])to('show',{id:v,guest:g})},free:()=>ask(S.id,true),again:()=>ask(S.id,true),back:()=>S.id?to('show',{id:S.id}):to('lib'),
   quit:()=>S.free?to('show',{id:S.id,guest:S.guest}):to('home'),io:()=>to('io'),
   take(){const g=S.guest;take(g);to('show',{id:copyOf(g).id});toast('Ajoutée à tes révisions')},
   takeall(v){const L=friends().find(p=>p.u===v)?.list.filter(r=>!copyOf(r))||[];L.forEach(take);draw();toast(plural(L.length,'range')+' ajoutée'+(L.length>1?'s':'')+' à tes révisions')},
-  update(){const r=store[S.id],t=newer(r);if(t)put(S.id,{...r,cat:t.cat,name:t.name,ask:t.ask,h:t.h,acts:t.acts});draw(true);toast('Range à jour, ta progression est gardée')},
+  update(){const r=store[S.id],t=newer(r);if(t)put(S.id,{...r,cat:t.cat,name:t.name,ask:t.ask,seq:!!t.seq,h:t.h,acts:t.acts});draw(true);toast('Range à jour, ta progression est gardée')},
   pub(){const r=store[S.id];put(S.id,{...r,pub:!r.pub});draw();toast(r.pub?'Range retirée du partage':'Range partagée');publish()},
   puball(){ranges().filter(r=>!r.from&&!r.pub).forEach(r=>put(r.id,{...store[r.id],pub:true}));draw();toast('Ranges partagées');publish()},
   mode(v){S.mode=v||(S.mode==='b'?'m':'b');if($('#swapmode'))$('#swapmode').textContent=modeName();document.querySelectorAll('[data-a=mode][aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));$('#hint').textContent=hint()},
-  undo(){if(undo.length)setSel(undo.pop(),true)},clear(){if(owned(S.sel).length)setSel({})},
-  check(_,b){if(!owned(S.sel).length&&!twice(b,'e','Range vide ?'))return;S.res=check(S.sel,solution(rng(S.id)));draw(true);$('#verdict').focus({preventScroll:true})},
+  undo(){if(undo.length)setSel(undo.pop(),true)},clear(){const k=S.step||0;if(HANDS.some(h=>S.sel[h]>=k))setSel(Object.fromEntries(Object.entries(S.sel).filter(([,v])=>v<k)))},
+  check(_,b){if(!owned(S.sel,S.step).length&&!twice(b,'e','Range vide ?'))return;
+    if(S.step!==undefined){const s=solution(rng(S.id));S.res=checkStep(S.sel,s,S.step);S.log.push(S.res);if(S.log.length===acts(rng(S.id)).length)S.tot=totalSteps(S.log)}else S.res=check(S.sel,solution(rng(S.id)));draw(true);$('#verdict').focus({preventScroll:true})},
+  // Étape suivante : on repart de la bonne réponse, pour ne pas traîner une erreur
+  step(){const k=++S.step,s=solution(rng(S.id));S.sel=Object.fromEntries(Object.entries(s).filter(([,v])=>v<k));S.act=k;S.res=null;S.sol=false;undo=[];draw(true)},
   grade(v){
     const g=+v,r=store[S.id],now=Date.now(),miss={...r.miss},k=dayKey(now),d=day(k),fresh=(r.s?.st||'new')==='new';
-    [...S.res.miss,...S.res.extra,...S.res.swap].forEach(h=>miss[h]=(miss[h]||0)+1);
-    put(S.id,{...r,s:schedule(r.s||NEW,g,now),miss,last:S.res.score});
+    [...(S.tot||S.res).miss,...(S.tot||S.res).extra,...S.res.swap].forEach(h=>miss[h]=(miss[h]||0)+1);
+    put(S.id,{...r,s:schedule(r.s||NEW,g,now),miss,last:(S.tot||S.res).score});
     put('d-'+k,{k:'day',n:d.n+1,ok:d.ok+(g>1),nw:d.nw+fresh});next();
   },
   store(){
@@ -327,7 +336,7 @@ const A={
     if(L.length>1&&(A2.some(a=>!a.n)||new Set(A2.map(a=>a.n.toLowerCase())).size<L.length))return say('Donne un nom différent à chaque action.');
     if(!f.name.trim()){toast('Donne un nom à cette range');return $('#f-name').focus()}
     const c=f.cat.trim()||'Sans groupe';
-    if(S.id){const id=S.id;put(id,{...store[id],from:null,pub:f.pub,name:f.name.trim(),ask:f.ask.trim(),cat:c,...pack(A2)});to('show',{id})}else{add(c,f.name.trim(),f.ask.trim(),A2,{pub:f.pub});if(!!store.set?.pub!==f.pub)put('set',{...store.set,k:'set',pub:f.pub});to('lib')}
+    if(S.id){const id=S.id;put(id,{...store[id],from:null,pub:f.pub,name:f.name.trim(),ask:f.ask.trim(),cat:c,...pack(A2),seq:!!f.seq&&A2.length>1});to('show',{id})}else{add(c,f.name.trim(),f.ask.trim(),A2,{pub:f.pub,seq:!!f.seq&&A2.length>1});if(!!store.set?.pub!==f.pub)put('set',{...store.set,k:'set',pub:f.pub});to('lib')}
     toast('Range enregistrée');if(db&&uid&&JSON.stringify(myCard().ranges)!==shown)publish();
   },
   reset(_,b){if(twice(b,'r','Effacer sa progression ?')){const id=S.id;put(id,{...store[id],s:{...NEW},miss:{},last:null});to('show',{id});toast('Progression remise à zéro')}},
@@ -340,18 +349,18 @@ const A={
   import(){
     if($('#bulk').value.trim().startsWith('{'))return restored(restore($('#bulk').value));
     const bad=[],L=[];
-    $('#bulk').value.split('\n').forEach((l,i)=>{if(!l.trim())return;const[c,n,h,a]=l.split('|').map(x=>x.trim()),p=parseActs(h||'');!n||p.bad.length?bad.push('ligne '+(i+1)+(p.bad.length?' ('+p.bad.join(', ')+')':'')):L.push([c||'Sans groupe',n,a||'',p.acts])});
+    $('#bulk').value.split('\n').forEach((l,i)=>{if(!l.trim())return;const[c,n,h,a]=l.split('|').map(x=>x.trim()),p=parseActs(h||'');!n||p.bad.length?bad.push('ligne '+(i+1)+(p.bad.length?' ('+p.bad.join(', ')+')':'')):L.push([c||'Sans groupe',n,a||'',p.acts,{seq:p.seq}])});
     if(bad.length||!L.length)return $('#bad').textContent=bad.length?'Rien importé. À corriger : '+bad.join(' ; '):'Colle au moins une ligne.';
     L.forEach(x=>add(...x));to('lib');toast(plural(L.length,'range')+' importée'+(L.length>1?'s':''));
   },
   async copy(){
-    const t=ranges().sort((a,b)=>a.t-b.t).map(r=>[r.cat,r.name,r.acts?.length?acts(r).map(a=>a.n.replace(/[/=]/g,' ')+' = '+notation(a.h)).join(' / '):notation(hands(r)),r.ask].map(x=>String(x||'').replace(/[|\n]/g,' ')).join(' | ')).join('\n');
+    const t=ranges().sort((a,b)=>a.t-b.t).map(r=>[r.cat,r.name,r.acts?.length?acts(r).map(a=>a.n.replace(/[/=>]/g,' ')+' = '+notation(a.h)).join(r.seq?' > ':' / '):notation(hands(r)),r.ask].map(x=>String(x||'').replace(/[|\n]/g,' ')).join(' | ')).join('\n');
     try{await navigator.clipboard.writeText(t);toast('Copié')}catch{$('#bulk').value=t;$('#bulk').select();toast('Copie le texte sélectionné')}
   }
 };
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(b&&ready)return A[b.dataset.a](b.dataset.v,b);
-  const c=e.target.closest('.g:not(.ro) button');if(c&&e.detail===0){ // clavier et lecteur d'écran
+  const c=e.target.closest('.g:not(.ro) button');if(c&&e.detail===0&&!locked(c.dataset.h)){ // clavier et lecteur d'écran
     if(S.mode==='b')setSel(tapBottom(S.sel,c.dataset.h,S.act));else{const s={...S.sel},h=c.dataset.h;if(s[h]===S.act)delete s[h];else s[h]=S.act;setSel(s)}}
 });
 app.addEventListener('input',e=>{
@@ -359,7 +368,7 @@ app.addEventListener('input',e=>{
   if(t.id==='find'){S.find=t.value;const p=t.selectionStart;draw();$('#find').focus();$('#find').setSelectionRange(p,p)}
   else if(t.id==='bulk')S.bulk=t.value;
   else if(t.id==='per')put('set',{...store.set,k:'set',perDay:+t.value});
-  else if(t.id.startsWith('f-'))S.f[t.id.slice(2)]=t.type==='checkbox'?t.checked:t.value;
+  else if(t.id.startsWith('f-'))S.f[t.id.slice(2)]=t.type==='checkbox'?t.checked:t.value,t.id==='f-seq'&&draw();
   else if(t.id.startsWith('a-')){
     const[,w,k]=t.id.split('-');S.f.acts[k][w]=t.value;
     if(w==='n'){const b=document.querySelector(`[data-a=act][data-v="${k}"]`);if(b)b.textContent=t.value||'Action '+(+k+1);return}
@@ -368,7 +377,7 @@ app.addEventListener('input',e=>{
   }
 });
 // Texte → sélection. Si une main est dans deux actions, celle qu'on est en train d'écrire l'emporte.
-const fromText=last=>{const L=S.f.acts.map(a=>parse(a.h).set),s=toSel(L);if(last!==undefined)L[last].forEach(h=>s[h]=last);return s};
+const fromText=last=>{const L=S.f.acts.map(a=>parse(a.h).set),s=S.f.seq?toSel(L.map((_,i)=>[...L[i]].filter(h=>!L.slice(0,i).some(x=>x.has(h))))):toSel(L);if(last!==undefined&&!S.f.seq)L[last].forEach(h=>s[h]=last);return s};
 // Une fois la saisie finie, les autres champs reflètent la grille
 app.addEventListener('change',async e=>{if(e.target.id==='photo'){const f=e.target.files[0];if(f)openImage(f);return}if(e.target.id.startsWith('hue-')){IMG.roles[+e.target.id.slice(4)]=+e.target.value;draw();return}if(e.target.id==='restore'){const f=e.target.files[0];if(f)restored(restore(await f.text()));return}if(e.target.id==='nick'){put('set',{...store.set,k:'set',nick:e.target.value.trim()});if(myCard().ranges.length)publish();toast('Pseudo enregistré')}if(/^a-h-/.test(e.target.id))S.f.acts.forEach((a,k)=>{if(parse(a.h).bad.length)return;a.h=notation(owned(S.sel,k));$('#a-h-'+k).value=a.h})});
 // État gardé par une version antérieure de la page (une seule action)

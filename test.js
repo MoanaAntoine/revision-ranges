@@ -18,6 +18,8 @@ let c=check(O('AA'),O('AA,KK'));eq(c.score,50);eq(c.grade,1);eq(check({},{}).sco
 c=check(O('AA,QQ','KK'),O('AA','QQ,JJ'));eq([c.ok,c.extra,c.miss,c.swap].join('|'),'AA|KK|JJ|QQ');eq(c.score,25);
 let P=parseActs('3-bet = QQ+, AK / Call = JJ-22, AQs:0.6');eq(P.bad.length,0);eq(P.acts[1].n,'Call');eq(notation(P.acts[1].h),'JJ-22, AQs');
 eq(parseActs('3-bet = QQ+ / Call = QQ-22').bad.join(),'QQ dans deux actions');eq(parseActs('22+').bad.length,0);eq(parseActs('22+ / A9s').bad.length,2);
+P=parseActs('LJ = 55+, A9s+ > HJ = 22+, A5s+ > CO = A2s+');eq(P.bad.length,0);eq(P.seq,true);eq(notation(P.acts[1].h),'44-22, A8s-A5s');eq(notation(P.acts[2].h),'A4s-A2s');
+{const s=toSel(P.acts.map(a=>a.h)),c=checkStep(toSel([[],['44','33','KQs']]),s,1);eq(c.miss.join(),'A8s,A7s,A6s,A5s,22');eq(c.extra.join(),'KQs');eq(totalSteps([check({AA:0},{AA:0}),c]).score,Math.round(18/(18+16+6+4)*100))}
 const now=new Date(2026,11,22,12).getTime();let k=schedule(NEW,3,now);eq(k.st,'learn');eq(delay(k,now),'10 min');
 k=schedule(k,3,now);eq(delay(k,now),'1 j');eq(k.due,new Date(2026,11,23,4).getTime());
 let iv=[];for(let t=k.due,i=0;i<6;i++){k=schedule(k,3,t);iv.push(k.ivl);t=k.due}console.log('intervalles Bien:',iv.join(' '));

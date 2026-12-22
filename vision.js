@@ -105,7 +105,7 @@ function readCells(img,box){
   });
   // Ne garder que les fonds de case : le texte et les bordures ne dominent jamais une case
   const top=S=>{const c=S[0].map(()=>0);S.forEach(s=>{const m=Math.max(...s);if(m>0)c[s.indexOf(m)]++});return c};
-  let c=top(share(pal));pal=pal.map((p,i)=>({...p,c:c[i]})).filter(p=>p.c).sort((a,b)=>b.c-a.c).slice(0,8);
+  let c=top(share(pal));pal=pal.map((p,i)=>({...p,c:c[i]})).filter(p=>p.c).sort((a,b)=>b.c-a.c).slice(0,24);
   let S=share(pal);c=top(S);
   return{pal:pal.map((p,i)=>({rgb:p.rgb,l:p.l,c:c[i]})),share:S};
 }
@@ -118,14 +118,39 @@ function guessRoles({pal,share}){
   const grey=i=>chroma(pal[i].l)<.045,col=pal.map((_,i)=>i).filter(i=>!fold.has(i)&&!grey(i));
   pal.forEach((_,i)=>{if(grey(i)&&(col.length||i!==aa))fold.add(i)});
   const hue=i=>(Math.atan2(pal[i].l[2],pal[i].l[1])*180/Math.PI+360)%360;
+  // Certains logiciels teintent la même action autrement selon paire, suited ou offsuit :
+  // deux teintes voisines qui ne partagent aucune de ces familles sont la même action
+  const fam=i=>new Set(HANDS.filter(h=>at(h)===i).map(h=>h[2]||'p'));
+  let G=pal.map((_,i)=>i).filter(i=>!fold.has(i)).map(i=>({m:[i],c:pal[i].c,f:fam(i),h:hue(i),l:pal[i].l[0],g:grey(i)}));
+  for(;;){
+    let b=null;
+    G.forEach((x,i)=>G.slice(i+1).forEach(y=>{const d=Math.abs((x.h-y.h+540)%360-180);if(!x.g&&!y.g&&d<42&&Math.abs(x.l-y.l)<.2&&![...x.f].some(t=>y.f.has(t))&&(!b||d<b.d))b={x,y,d}}));
+    if(!b)break;
+    const{x,y}=b,z=x.c>=y.c?x:y;G=G.filter(q=>q!==x&&q!==y);G.push({...z,m:[...x.m,...y.m],c:x.c+y.c,f:new Set([...x.f,...y.f])});
+  }
   // Rouges d'abord (relances), puis verts (calls), puis le reste
-  const kind=i=>{const a=hue(i);return grey(i)?3:a<75||a>340?0:a>=105&&a<200?1:2},act=pal.map((_,i)=>i).filter(i=>!fold.has(i)).sort((a,b)=>kind(a)-kind(b)||pal[b].c-pal[a].c);
-  const roles=pal.map(()=>-1),names=[];
-  act.forEach((i,k)=>{
-    if(k<4){roles[i]=k;const n=['Raise','Call'][kind(i)];names.push(n&&!names.includes(n)?n:'Action '+(k+1))}
-    else{let b=act[0];act.slice(0,4).forEach(j=>{if(far(pal[j].l,pal[i].l)<far(pal[b].l,pal[i].l))b=j});roles[i]=roles[b]}
+  const kind=g=>g.g?3:g.h<75||g.h>340?0:g.h>=105&&g.h<200?1:2;
+  G.sort((a,b)=>kind(a)-kind(b)||b.c-a.c);
+  const roles=pal.map(()=>-1),order=nested(G.map(g=>HANDS.filter(h=>g.m.includes(at(h)))));
+  if(order)G=order.map(i=>G[i]);
+  const names=order?positions(G.length):[];
+  G.forEach((g,k)=>{
+    const j=k<MAX?k:MAX-1;g.m.forEach(i=>roles[i]=j);
+    if(!order&&k<MAX){const n=['Raise','Call'][kind(g)];names.push(n&&!names.includes(n)?n:'Action '+(k+1))}
   });
-  return{roles,names};
+  return{roles,names,seq:!!order};
+}
+// n positions qui finissent au bouton, comme une table d'opens
+const positions=n=>n>7?POS.slice(0,n):POS.slice(7-n,7);
+// Table d'opens par position ? Au moins 3 couleurs, rangées de la plus forte à la plus faible sur presque chaque ligne
+function nested(L){
+  if(L.length<3||L.length>MAX)return null;
+  const of={};L.forEach((l,k)=>l.forEach(h=>of[h]=k));
+  const w=L.map(()=>L.map(()=>0)),lines=[line('AA'),...['s','o'].flatMap(t=>[...R.slice(0,12)].map(x=>line(x+'2'+t)))];
+  for(const l of lines)for(let i=0;i<l.length;i++)for(let j=i+1;j<l.length;j++){const a=of[l[i]],b=of[l[j]];if(a!==undefined&&b!==undefined&&a!==b)w[a][b]++}
+  const win=L.map((_,a)=>L.reduce((n,_,b)=>n+Math.sign(w[a][b]-w[b][a]),0)),o=L.map((_,i)=>i).sort((a,b)=>win[b]-win[a]);
+  let good=0,bad=0;o.forEach((a,i)=>o.slice(i+1).forEach(b=>{good+=w[a][b];bad+=w[b][a]}));
+  return bad<=.04*(good+bad)?o:null;
 }
 // Couleurs + rôles → sélection, et cases où deux couleurs se partagent la main
 function toRange({share},roles){
