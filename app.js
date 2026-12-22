@@ -127,6 +127,22 @@ function restore(text){
 }
 const restored=x=>{if(!x)return toast('Ce n’est pas une sauvegarde de cette application');S.bulk='';to('home');toast(plural(x.n,'range')+' et ta progression restaurée'+(x.n>1?'s':'')+(x.bad?', '+x.bad+' illisible'+(x.bad>1?'s':''):''))};
 
+/* ---------- App de bureau (version Claude) ---------- */
+let desk=null,deskState='';
+function icon(){
+  const c=document.createElement('canvas'),x=c.getContext('2d'),on='00 01 02 03 04 11 12 13 22 10 20'.split(' ');c.width=c.height=256;
+  x.fillStyle='#123f94';x.fillRect(0,0,256,256);
+  for(let i=0;i<25;i++){const a=i/5|0,b=i%5;x.fillStyle=i===18?'#d3263a':on.includes(''+a+b)?'#fff':'#0d3178';x.fillRect(31+b*40,31+a*40,34,34)}
+  return c.toDataURL('image/png');
+}
+async function desktop(){
+  try{desk=await window.claude?.use?.('desktop');if(!desk)return;
+    if(desk.app?.dock)desk.app.dock.setIcon(icon()).catch(()=>{});
+    else{deskState=await desk.install.state();calm()}
+  }catch{}
+}
+const deskBtn=()=>deskState==='available'?'<button class="alt" data-a="desk">Installer sur cet ordinateur</button>':deskState==='installed'&&desk.install.open?'<button class="alt" data-a="desk">Ouvrir l’app installée</button>':'';
+
 /* ---------- Grille ---------- */
 const label=(A,k)=>k===undefined?'fold':A[k]?.n||'sélectionnée';
 const cls=(h,k)=>(h[2]||'p')+(k===undefined?'':' on a'+k);
@@ -175,7 +191,7 @@ home(){
   return`<div class="felt"><div class="in" style="display:grid;gap:18px"><h1>${n?'À réviser maintenant':'C’est tout pour aujourd’hui'}</h1>
   ${n?`<div class="big">${n}</div><div class="trio"><p><b>${Q.rev.length}</b>révision${Q.rev.length>1?'s':''}</p><p><b>${Q.learn.length+Q.ahead.length}</b>en cours</p><p><b>${Q.fresh.length}</b>nouvelle${Q.fresh.length>1?'s':''}</p></div><button class="go" data-a="go">Commencer</button>`:`<p>${next?'Prochaine range : '+esc(next.name)+', '+when(next).toLowerCase()+'.':'Ajoute des ranges pour continuer.'}</p><button class="alt" data-a="rand">M’entraîner sur une range au hasard</button>`}</div></div>
   <div class="in sec"><div class="trio"><p><b>${st}</b>jour${st>1?'s':''} d’affilée</p><p><b>${d.n}</b>réponse${d.n>1?'s':''} ce jour</p><p><b>${all.length}</b>range${all.length>1?'s':''}</p></div>
-  ${solo&&Date.now()-(store.set?.bk||Math.min(...all.map(r=>r.t)))>14*DAY?'<button class="alt" data-a="io">Pense à sauvegarder ta progression</button>':''}<h2>7 prochains jours</h2>${bars([...Array(7)].map((_,i)=>[i?dl(i):'Auj.',i?all.filter(r=>r.s.st==='review'&&r.s.due>=dayStart(Date.now(),i)&&r.s.due<dayStart(Date.now(),i+1)).length:n]))}</div>`},
+  ${deskBtn()}${solo&&Date.now()-(store.set?.bk||Math.min(...all.map(r=>r.t)))>14*DAY?'<button class="alt" data-a="io">Pense à sauvegarder ta progression</button>':''}<h2>7 prochains jours</h2>${bars([...Array(7)].map((_,i)=>[i?dl(i):'Auj.',i?all.filter(r=>r.s.st==='review'&&r.s.due>=dayStart(Date.now(),i)&&r.s.due<dayStart(Date.now(),i+1)).length:n]))}</div>`},
 quiz(){
   const r=rng(S.id),res=S.res,L=acts(r),sol=solution(r),multi=L.length>1,s={...NEW,...r.s},now=Date.now();
   const top=`<div class="top" style="margin-bottom:-14px"><button data-a="quit">Quitter</button><span>${S.free?'Entraînement libre':plural(q().all.length,'range')+' à faire'}</span></div><div><p style="font-size:14px">${esc(r.cat)}</p><h2>${esc(r.name)}</h2>${res?`<h1 tabindex="-1" id="verdict" style="margin-top:6px">${res.exact?'Range exacte':res.score>=90?'Presque : '+res.score+' %':'À retravailler : '+res.score+' %'}</h1>`:r.ask?`<p>${esc(r.ask)}</p>`:''}</div>`;
@@ -269,6 +285,8 @@ const A={
   },
   reset(_,b){if(twice(b,'r','Effacer sa progression ?')){const id=S.id;put(id,{...store[id],s:{...NEW},miss:{},last:null});to('show',{id});toast('Progression remise à zéro')}},
   del(_,b){if(twice(b,'d','Confirmer la suppression')){const id=S.id,p=store[id].pub;to('lib');del(id);draw();toast('Range supprimée');if(p)publish()}},
+  // L'appel doit partir directement du clic
+  desk(){desk.install[deskState==='installed'?'open':'request']().then(x=>{if(x==='installed'){deskState=x;draw();toast('Installation en cours')}else if(x==='failed'||x==='unavailable')toast('Impossible pour l’instant. Essaie « Install as app » dans le menu de l’artifact')},()=>toast('L’installation n’a pas démarré'))},
   async full(){const t=backup();try{await navigator.clipboard.writeText(t);saved();toast('Sauvegarde copiée, progression comprise')}catch{S.bulk=t;$('#bulk').value=t;$('#bulk').select();toast('Copie le texte sélectionné')}},
   file(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([backup()],{type:'application/json'}));a.download='ranges-'+dayKey(Date.now())+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);saved();toast('Sauvegarde enregistrée dans tes téléchargements')},
   import(){
@@ -307,7 +325,7 @@ const fromText=last=>{const L=S.f.acts.map(a=>parse(a.h).set),s=toSel(L);if(last
 app.addEventListener('change',async e=>{if(e.target.id==='restore'){const f=e.target.files[0];if(f)restored(restore(await f.text()));return}if(e.target.id==='nick'){put('set',{...store.set,k:'set',nick:e.target.value.trim()});if(myCard().ranges.length)publish();toast('Pseudo enregistré')}if(/^a-h-/.test(e.target.id))S.f.acts.forEach((a,k)=>{if(parse(a.h).bad.length)return;a.h=notation(owned(S.sel,k));$('#a-h-'+k).value=a.h})});
 // État gardé par une version antérieure de la page (une seule action)
 const upgrade=()=>{if(!Array.isArray(S.sel))return;S.sel=toSel([S.sel]);S.act=0;if(S.f&&!S.f.acts)S.f.acts=[{n:'',h:S.f.h||''}];if(S.res)delete S.res};
-const boot=d=>{if(d?.S&&V[d.S.view]){S=d.S;upgrade()}connect()};
+const boot=d=>{if(d?.S&&V[d.S.view]){S=d.S;upgrade()}connect();desktop()};
 window.claude?.hot?.snapshot?.(()=>({S}));
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
 if(solo&&'serviceWorker'in navigator&&document.querySelector('link[rel=manifest]')){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.storage?.persist?.().catch(()=>{})}
