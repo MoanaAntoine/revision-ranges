@@ -33,5 +33,6 @@ for(const[n,d]of[['Opens 75 BB','75'],['LJ 20-25bb','20-25'],['open 2,5 bb à 40
 const sr=(name,h,cat='')=>({id:name,name,cat,t:1,acts:[{n:'',h}]});
 for(const[n,p]of[['Open CO 75 bb','CO'],['UTG 100bb','UTG'],['RFI UTG+1','UTG+1'],['BTN 75bb','BU'],['BB vs open CO',''],['HJ 3-bet',''],['CO mémo','']])eq(openPos(sr(n,[])),p);
 const bk=openBook([{id:'a',name:'T 75 bb',cat:'',t:2,seq:true,acts:[{n:'LJ',h:['AA']},{n:'BTN',h:['KK']},{n:'SB',h:['QQ']}]},{...sr('Open UTG 75 bb',['AA','72o'])},{...sr('Open LJ 75 bb',['KK'])},{...sr('Open CO 40 bb',['AA'])}]);
-eq(bk.map(e=>e.label).join(),'75 bb,40 bb');eq(bk[0].pos.map(p=>p.n+':'+p.h).join(' '),'LJ:AA BU:AA,KK');eq(bk[0].clash.join(),'LJ');eq(bk[0].none.join(),'HJ,CO');eq(bk[0].src.length,1);eq(sixMax(['UTG','HJ']).join(),'LJ,HJ');eq(sixMax(['UTG','UTG+1','LJ']).join(),'UTG,UTG+1,LJ');eq(openBook([sr('Open UTG 100 bb',['AA'])])[0].pos[0].n,'LJ');
+eq(bk.map(e=>e.label).join(),'75 bb,40 bb');eq(bk[0].pos.map(p=>p.n+':'+p.h).join(' '),'UTG:AA,72o LJ:AA BU:AA,KK');eq(bk[0].clash.join(),'LJ');eq(bk[0].none.join(),'HJ,CO');eq(bk[0].src.length,2);eq(sixMax(['UTG','HJ']).join(),'LJ,HJ');eq(sixMax(['UTG','UTG+1','LJ']).join(),'UTG,UTG+1,LJ');{const r=sr('Open CO 12 bb',['AA']);r.acts.push({n:'All-in',h:['KK']});eq(openBook([r])[0].pos[0].h.join(),'AA,KK')}
+eq(openBook([sr('Open UTG 100 bb',['AA'])])[0].pos[0].n,'LJ');
 console.log('OK')`)(A);

@@ -35,38 +35,40 @@ function findGrid(img){
     return best;
   };
   const all=[];const min=Math.max(6,Math.min(w,h)*.3/13),W=[[0,1],[0,.5],[.25,.75],[.5,1],[0,.34],[.33,.67],[.66,1]];
+  let wide=false; // cases nettement plus larges que hautes, texte dans le coin (GTO Wizard)
   const run=(F,a,b)=>{
     let X=F(cols(a*h,b*h),w,min,w),Y;
     for(let i=0;i<2;i++){
-      Y=F(rows(X.o,X.o+13*X.p),h,Math.max(min*.5,X.p*.62),X.p*1.45);
-      X=F(cols(Y.o,Y.o+13*Y.p),w,Math.max(min*.5,Y.p*.69),Y.p*1.6);
+      Y=F(rows(X.o,X.o+13*X.p),h,Math.max(min*.5,X.p*(wide?.5:.62)),X.p*1.45);
+      X=F(cols(Y.o,Y.o+13*Y.p),w,Math.max(min*.5,Y.p*.69),Y.p*(wide?2:1.6));
     }
     const g={x:X.o+.5,y:Y.o+.5,w:13*X.p,h:13*Y.p};
-    if(!all.some(q=>Math.abs(q.x-g.x)+Math.abs(q.y-g.y)+Math.abs(q.w-g.w)+Math.abs(q.h-g.h)<3))all.push(g);
+    if(!all.some(q=>!!q.wide===wide&&Math.abs(q.x-g.x)+Math.abs(q.y-g.y)+Math.abs(q.w-g.w)+Math.abs(q.h-g.h)<3))all.push(wide?{...g,wide}:g);
   };
   for(const[a,b]of W)run(comb,a,b);
   all.forEach(g=>g.fit=cellFit(img,g));
   // Le mode texte ne sert que si les traits n'ont rien donné de net
   if(Math.max(...all.map(g=>g.fit))<.85){for(const[a,b]of W.slice(0,4))run(text,a,b);all.forEach(g=>g.fit??=cellFit(img,g))}
+  if(Math.max(...all.map(g=>g.fit))<.74){wide=true;for(const[a,b]of W)run(comb,a,b);all.forEach(g=>{if(g.wide)g.fit=cellFit(img,g,true)})}
   const best=all.sort((a,b)=>b.fit-a.fit)[0];
   // Sans bordures, le peigne peut s'accrocher au texte : tester les décalages d'une demi-case et d'une case
   const P=best.w/13,Q=best.h/13,at=(a,b)=>({...best,x:best.x+a*P,y:best.y+b*Q});let top=best.fit+.015,out=best;
-  for(const a of[0,-.5,.5,-1,1])for(const b of[0,-.5,.5,-1,1]){if(!a&&!b)continue;const f=cellFit(img,at(a,b));if(f>top){top=f;out={...at(a,b),fit:f}}}
+  for(const a of[0,-.5,.5,-1,1])for(const b of[0,-.5,.5,-1,1]){if(!a&&!b)continue;const f=cellFit(img,at(a,b),best.wide);if(f>top){top=f;out={...at(a,b),fit:f}}}
   return out;
 }
-// Note de 0 à 1 : dans une bonne case, le pourtour est uni et le texte est au centre
-function cellFit(img,box){
+// Note de 0 à 1 : dans une bonne case, le pourtour est uni et le texte est au centre, ou dans le coin haut gauche (GTO Wizard)
+function cellFit(img,box,corner){
   const N=20,d=img.data;let sum=0;
   for(let i=0;i<169;i++){
     const m=new Map(),ring=[],mid=[];
     for(let a=2;a<N-2;a++)for(let b=2;b<N-2;b++){
-      const edge=a<4||a>15||b<3||b>16,core=a>6&&a<13&&b>5&&b<14;if(!edge&&!core)continue;
+      const tl=corner&&a<10&&b<11,edge=!tl&&(a<4||a>15||b<3||b>16),core=corner?tl:a>6&&a<13&&b>5&&b<14;if(!edge&&!core)continue;
       const x=Math.round(box.x+(i%13+(b+.5)/N)*box.w/13),y=Math.round(box.y+((i/13|0)+(a+.5)/N)*box.h/13);
       if(x<0||y<0||x>=img.width||y>=img.height)continue;
       const j=(y*img.width+x)*4;(edge?ring:mid).push(j);
       if(edge){const k=(d[j]>>4)<<8|(d[j+1]>>4)<<4|d[j+2]>>4,q=m.get(k);q?q.n++:m.set(k,{n:1,j})}
     }
-    if(ring.length<70||mid.length<40)continue;
+    if(ring.length<60||mid.length<40)continue;
     let t=null;m.forEach(q=>{if(!t||q.n>t.n)t=q});
     const same=L=>L.filter(j=>Math.abs(d[j]-d[t.j])+Math.abs(d[j+1]-d[t.j+1])+Math.abs(d[j+2]-d[t.j+2])<48).length/L.length,ink=1-same(mid);
     sum+=same(ring)*(ink>.05&&ink<.85?1:.3);
@@ -136,7 +138,7 @@ function guessRoles({pal,share}){
   const names=order?positions(G.length):[];
   G.forEach((g,k)=>{
     const j=k<MAX?k:MAX-1;g.m.forEach(i=>roles[i]=j);
-    if(!order&&k<MAX){const n=['Raise','Call'][kind(g)];names.push(n&&!names.includes(n)?n:'Action '+(k+1))}
+    if(!order&&k<MAX){const n=kind(g)===0&&g.l<.45?'All-in':['Raise','Call'][kind(g)];names.push(n&&!names.includes(n)?n:'Action '+(k+1))}
   });
   return{roles,names,seq:!!order};
 }

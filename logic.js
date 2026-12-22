@@ -92,7 +92,7 @@ const depthOf=r=>{for(const t of[r.name,r.cat,r.ask])for(const m of(t||'').match
 const posName=n=>{const t=n.trim().toUpperCase().replace(/\s/g,'');return/^(BU|BTN|BT|BUTTON|BOUTON)$/.test(t)?'BU':/^(LJ|LOJACK)$/.test(t)?'LJ':/^(HJ|HIJACK)$/.test(t)?'HJ':/^(CO|CUTOFF|CUT-OFF)$/.test(t)?'CO':/^(SB|SMALLBLIND|PETITEBLINDE)$/.test(t)?'SB':/^UTG\+?[12]$/.test(t)?'UTG+'+t.at(-1):t==='EP'?'UTG':n.trim()};
 // Position d'une range simple d'ouverture (« Open CO 75 bb »), sinon ''
 function openPos(r){
-  if(r.acts.length!==1)return'';
+  if(r.acts.length!==1&&!/(?<![a-z])(opens?|rfi|ouvertures?)(?![a-z])/i.test(r.name))return''; // Raise + All-in : c'est aussi un open
   const T=r.name+' '+r.cat,re=/(?<![a-z0-9])(utg\s?\+\s?[12]|utg[12]?|lojack|lj|hijack|hj|cut-?off|co|button|bouton|btn|bu|sb|bb)(?![a-z0-9+])/gi;
   if(/(?<![a-z])(vs|contre|face|[345]-?bets?|call|d[ée]fense|iso|limp|squeeze)(?![a-z])/i.test(T))return'';
   const bare=r.name.replace(/\d+(?:[.,]\d+)?(?:\s*[-–à]\s*\d+)?\s*(?:bb|blindes?)(?![a-z])/gi,''),P=[...new Set([...bare.matchAll(re)].map(m=>posName(m[0])))];
@@ -100,10 +100,11 @@ function openPos(r){
 }
 // rs : [{id,name,cat,ask,t,seq,acts:[{n,h}]}] → une entrée par profondeur, la plus profonde d'abord
 function openBook(rs){
-  const E=new Map();
+  // Profondeurs où LJ ou UTG+1 existe déjà : là, UTG reste une vraie position UTG
+  const E=new Map(),deep=new Set(rs.filter(r=>(r.seq?r.acts.map(a=>posName(a.n)):[openPos(r)]).some(n=>/^(LJ|UTG\+[12])$/.test(n))).map(depthOf));
   for(const r of[...rs].sort((a,b)=>b.t-a.t)){
     let P;if(r.seq){const u=[],N=sixMax(r.acts.map(a=>a.n));P=r.acts.map((a,i)=>{u.push(...a.h);return{n:posName(N[i]),h:[...u]}})}
-    else{const n=sixMax([openPos(r)])[0];if(!n)continue;P=[{n,h:r.acts[0].h}]}
+    else{let n=openPos(r);if(!n)continue;if(n==='UTG'&&!deep.has(depthOf(r)))n='LJ';P=[{n,h:r.acts.flatMap(a=>a.h)}]}
     P=P.filter(p=>p.n!=='SB'&&p.n!=='BB');if(!P.length)continue;
     const d=depthOf(r),key=d?'d'+d:r.seq?'r'+r.id:'?',e=E.get(key)||{key,d,label:d?d+' bb':r.seq?r.name:'Sans profondeur',pos:[],src:[],clash:[]};E.set(key,e);
     let last=-1,used=false;
