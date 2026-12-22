@@ -55,7 +55,7 @@ async function connect(){
 function local(){if(ready)return;store=lsGet();start()}
 function start(){ready=true;if(S.id&&!rng(S.id))S={view:'home',mode:S.mode};draw()}
 // Rafraîchit sans déranger une saisie
-const calm=()=>{if(ready&&['home','lib','pals','stats'].includes(S.view)&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName))draw()};
+const calm=()=>{if(ready&&['home','lib','opens','pals','stats'].includes(S.view)&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName))draw()};
 setInterval(()=>S.view==='home'&&calm(),30000);
 let tt;function toast(m){$('#toast').textContent=m;clearTimeout(tt);tt=setTimeout(()=>$('#toast').textContent='',3500)}
 
@@ -230,6 +230,8 @@ const tools=()=>{const A=curActs();return A.length<2?`<div class="seg"><button d
 const hint=()=>(S.mode==='b'?'Touche la main la plus faible : tout se remplit au-dessus. Retouche-la pour effacer.':'Touche ou glisse pour ajouter ou retirer des mains une à une.')+(S.step!==undefined?(S.step?' Les positions précédentes sont déjà posées.':''):isSeq()?' Choisis la position, puis peins seulement les mains qu’elle ajoute aux précédentes.':curActs().length>1?' Choisis l’action avant de peindre ; une main non peinte est un fold.':'');
 
 /* ---------- Écrans ---------- */
+// Dernière table consultée, gardée quand on change d'onglet
+let book={id:'',k:-1,h:''};
 const V={
 home(){
   const all=ranges(),Q=q(),n=Q.all.length,st=streak(),d=day(dayKey(Date.now()));
@@ -272,6 +274,17 @@ img(){
   <h2>Résultat</h2><div style="width:min(100%,260px);margin:auto" id="res">${mini(COL.map((_,k)=>owned(m,k)))}</div><button class="go" data-a="useimg">Continuer vers la table</button><label class="pickfile">Choisir une autre image<input type="file" id="photo" accept="image/*"></label></div>`},
 io(){return`<div class="felt"><div class="in"><div class="top" style="margin-top:-12px"><button data-a="tab" data-v="lib">Retour</button></div><h1>Importer, sauvegarder</h1></div></div><div class="in sec"><h2>Depuis une image</h2><p>Une capture d’écran de ta table de range : l’app la préremplit, tu vérifies et tu enregistres. L’image reste sur ton appareil.</p><label class="pickfile main">Choisir une image<input type="file" id="photo" accept="image/*"></label><h2>Sauvegarde complète</h2><p>Tes ranges et toute ta progression.${solo?' Elles n’existent que sur cet appareil : garde une copie ailleurs, par exemple dans ton Drive.':''}</p>${solo?'<button class="alt" data-a="file">Enregistrer un fichier</button>':''}<button class="alt" data-a="full">Copier la sauvegarde complète</button><label class="pickfile">Restaurer un fichier<input type="file" id="restore" accept=".json,.txt,application/json,text/plain"></label><p><small>Pour restaurer une sauvegarde copiée, colle-la dans le champ ci-dessous. Restaurer n’efface rien : l’app garde la version la plus avancée de chaque range.</small></p>
   <h2>Importer du texte</h2><label>Une range par ligne <small>Groupe | Nom | Notation, avec une situation facultative à la fin. Plusieurs actions : 3-bet = QQ+, AK / Call = JJ-22. Positions successives : LJ = 55+ &gt; HJ = 22+</small><textarea id="bulk" rows="9" spellcheck="false" placeholder="Défense BB | 3-bet vs BTN | TT+, AJs+, A5s-A4s, AQo+ | BTN ouvre 2,5 bb. Que 3-bettes-tu ?">${esc(S.bulk)}</textarea></label><p id="bad" class="err" role="status"></p><button class="go" data-a="import">Importer</button><button class="alt" data-a="demo">Ajouter l’exemple BB vs BTN (3-bet, call)</button><button class="alt" data-a="copy">Copier mes ranges en texte</button><p><small>Cette copie sert à envoyer tes ranges à quelqu’un. Elle ne contient pas ta progression.</small></p></div>`},
+opens(){
+  const T=ranges().filter(r=>r.seq).sort((a,b)=>a.t-b.t),r=T.find(x=>x.id===book.id)||T[0];
+  if(!r)return`<div class="felt"><div class="in" style="display:grid;gap:14px"><h1>Tables d’ouverture</h1><p>Consulte ici tes ranges combinées : une table, toutes les positions. Tu n’en as pas encore.</p><button class="go" data-a="io">Importer une image</button><button class="alt" data-a="newseq">Créer une table à la main</button></div></div>`;
+  const L=acts(r),k=book.k<L.length?book.k:-1,full=solution(r),sel=k<0?full:Object.fromEntries(Object.entries(full).filter(([,v])=>v<=k)),h=book.h,at=full[h];
+  const say=!h?'Touche une main pour savoir qui l’ouvre.':at===undefined?h+' : fold à toutes les positions.':h+' : '+(at===L.length-1?'ouverte seulement en '+L[at].n:at?'ouverte à partir de '+L[at].n+' ('+L.slice(at).map(a=>a.n).join(', ')+')':'ouverte à toutes les positions')+'.';
+  return`<div class="felt"><div class="in" style="display:grid;gap:12px"><h1>Tables d’ouverture</h1>
+  ${T.length>1?`<div class="chips" role="group" aria-label="Table">${T.map(x=>`<button data-a="book" data-v="${esc(x.id)}" aria-pressed="${x.id===r.id}">${esc(x.name)}</button>`).join('')}</div>`:`<h2>${esc(r.name)}</h2>`}${r.ask?`<p>${esc(r.ask)}</p>`:''}
+  <div class="pick"><div class="seg${L.length>4?' many':''}" role="group" aria-label="Position"><button data-a="pos" data-v="-1" style="--c:#fff" class="every" aria-pressed="${k<0}">Toutes</button>${L.map((a,i)=>`<button data-a="pos" data-v="${i}" style="--c:${COL[i]}" aria-pressed="${i===k}">${esc(a.n)}</button>`).join('')}</div></div>
+  <div style="margin-inline:-12px">${grid(sel,L,{}).replace(`data-h="${h}"`,`data-h="${h}" data-on`)}</div><p class="read" role="status" style="min-height:0">${esc(say)}</p></div></div>
+  <div class="in sec"><h2>${k<0?'Mains jouées par position':esc(L[k].n)+' ouvre '+upto(L,k)}</h2>${k<0?L.map((a,i)=>`<button class="share" data-a="pos" data-v="${i}"><b>${esc(a.n)}</b><span><u style="width:${count(L.slice(0,i+1).flatMap(x=>x.h))/13.26}%;background:${COL[i]}"></u></span><b>${upto(L,i)}</b></button>`).join(''):`<p>${notation(L.slice(0,k+1).flatMap(a=>a.h))}</p>${k?`<p><b>En plus de ${esc(L[k-1].n)} :</b> ${notation(L[k].h)}</p>`:''}`}
+  <div class="row"><button class="alt" data-a="train" data-v="${esc(r.id)}">M’entraîner sans noter</button><button class="alt" data-a="open" data-v="${esc(r.id)}">Voir la fiche</button></div></div>`},
 pals(){
   const F=friends(),mine=ranges().filter(r=>!r.from),n=mine.filter(r=>r.pub).length;
   return`<div class="felt"><div class="in" style="display:grid;gap:14px"><h1>Ranges entre amis</h1><p>Vous partagez les ranges, jamais les résultats : tes réponses, scores et dates de révision restent à toi.</p>
@@ -291,7 +304,7 @@ function draw(top){
   app.innerHTML=V[S.view]();sure=null;
   const full=S.view==='quiz';app.classList.toggle('full',full);nav.hidden=full;
   const cur={show:S.guest?'pals':'lib',edit:'lib',io:'lib',img:'lib'}[S.view]||S.view;
-  nav.innerHTML='<div class="in">'+[['home','Réviser'],['lib','Ranges'],...(solo?[]:[['pals','Amis']]),['stats','Progrès']].map(([v,t])=>`<button data-a="tab" data-v="${v}"${v===cur?' aria-current="page"':''}>${t}</button>`).join('')+'</div>';
+  nav.innerHTML='<div class="in">'+[['home','Réviser'],['lib','Ranges'],['opens','Opens'],...(solo?[]:[['pals','Amis']]),['stats','Progrès']].map(([v,t])=>`<button data-a="tab" data-v="${v}"${v===cur?' aria-current="page"':''}>${t}</button>`).join('')+'</div>';
   if(S.view==='img')frame();if(S.sel&&!S.res)read(S.sel);if(top)scrollTo(0,0);
 }
 const to=(view,x={})=>{S={mode:S.mode,view,...x};undo=[];$('#toast').textContent='';draw(true)};
@@ -316,6 +329,8 @@ const A={
   update(){const r=store[S.id],t=newer(r);if(t)put(S.id,{...r,cat:t.cat,name:t.name,ask:t.ask,seq:!!t.seq,h:t.h,acts:t.acts});draw(true);toast('Range à jour, ta progression est gardée')},
   pub(){const r=store[S.id];put(S.id,{...r,pub:!r.pub});draw();toast(r.pub?'Range retirée du partage':'Range partagée');publish()},
   puball(){ranges().filter(r=>!r.from&&!r.pub).forEach(r=>put(r.id,{...store[r.id],pub:true}));draw();toast('Ranges partagées');publish()},
+  book(v){book={id:v,k:-1,h:''};draw()},pos(v){book.k=+v;draw()},train:v=>ask(v,true),
+  newseq:()=>to('edit',{sel:{},act:0,f:{name:'',ask:'',cat:'Opens',pub:!!store.set?.pub,seq:true,acts:[{n:'LJ',h:''},{n:'HJ',h:''}]}}),
   mode(v){S.mode=v||(S.mode==='b'?'m':'b');if($('#swapmode'))$('#swapmode').textContent=modeName();document.querySelectorAll('[data-a=mode][aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));$('#hint').textContent=hint()},
   undo(){if(undo.length)setSel(undo.pop(),true)},clear(){const k=S.step||0;if(HANDS.some(h=>S.sel[h]>=k))setSel(Object.fromEntries(Object.entries(S.sel).filter(([,v])=>v<k)))},
   check(_,b){if(!owned(S.sel,S.step).length&&!twice(b,'e','Range vide ?'))return;
@@ -360,6 +375,7 @@ const A={
 };
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(b&&ready)return A[b.dataset.a](b.dataset.v,b);
+  const o=S.view==='opens'&&e.target.closest('.g button');if(o){book.h=o.dataset.h;draw();$('.g [data-on]').focus({preventScroll:true});return}
   const c=e.target.closest('.g:not(.ro) button');if(c&&e.detail===0&&!locked(c.dataset.h)){ // clavier et lecteur d'écran
     if(S.mode==='b')setSel(tapBottom(S.sel,c.dataset.h,S.act));else{const s={...S.sel},h=c.dataset.h;if(s[h]===S.act)delete s[h];else s[h]=S.act;setSel(s)}}
 });
