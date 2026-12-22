@@ -140,8 +140,8 @@ function guessRoles({pal,share}){
   });
   return{roles,names,seq:!!order};
 }
-// n positions qui finissent au bouton, comme une table d'opens
-const positions=n=>n>7?POS.slice(0,n):POS.slice(7-n,7);
+// n positions qui finissent au bouton, comme une table d'opens (5 couleurs en 6-max : LJ à SB)
+const positions=n=>n===5?POS.slice(3,8):n>7?POS.slice(0,n):POS.slice(7-n,7);
 // Table d'opens par position ? Au moins 3 couleurs, rangées de la plus forte à la plus faible sur presque chaque ligne
 function nested(L){
   if(L.length<3||L.length>MAX)return null;

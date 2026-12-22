@@ -7,6 +7,9 @@ await t('nav >> text=Opens');A.deepEqual(await p.locator('.chips button').allTex
 A.deepEqual(await p.locator('.share b:first-child').allTextContents(),['UTG','UTG+1','UTG+2','LJ','HJ','CO','BU']);await p.screenshot({path:O+'/d0.png'});
 await t('.g [data-h="KJs"]');A.match(await txt('.read'),/à partir de UTG\+1/);await t('.pick >> text=BU');A.match(await txt('.sec'),/BU ouvre/);A.match(await txt('.sec'),/Ranges réunies ici/);await p.screenshot({path:O+'/d1.png',fullPage:true});
 await t('.chips >> text=Table sans bb');A.equal(await p.locator('.share').count(),2);await t('[data-a=depth]');A.equal(await p.locator('#depth').count(),1);await p.fill('#depth','30');await t('[data-a=depth]');A.deepEqual(await p.locator('.chips button').allTextContents(),['75 bb','40 bb','30 bb']);A.equal(await p.locator('.chips [aria-pressed=true]').textContent(),'30 bb');
-await t('text=Ajouter ces positions');A.equal(await p.inputValue('#f-name'),'Opens UTG à CO 30 bb');A.equal(await p.inputValue('#a-n-0'),'UTG');await t('text=Annuler');
+await t('text=Ajouter ces positions');A.equal(await p.inputValue('#f-name'),'Opens HJ à CO 30 bb');A.equal(await p.inputValue('#a-n-0'),'HJ');await t('text=Annuler');
+// 6-max : UTG s'affiche LJ, y compris dans l'exercice
+await t('nav >> text=Ranges');await t('text=Importer, sauvegarder');await p.fill('#bulk','Opens | Six 100 bb | UTG = 55+ > HJ = 44+ > CO = 33+ > BTN = 22+');await t('[data-a=import]');await t('nav >> text=Opens');await t('.chips >> text=100 bb');
+A.deepEqual(await p.locator('.share b:first-child').allTextContents(),['LJ','HJ','CO','BU']);A(!/Sans range/.test(await txt('.sec')));await t('text=M’entraîner sans noter');A.match(await txt('.quiz'),/Commence par LJ/);await t('text=Quitter');
 await p.setViewportSize({width:360,height:640});await t('nav >> text=Opens');A(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 console.log('depth OK',errs);await b.close();if(errs.length)process.exit(1)})().catch(e=>{console.error(e);process.exit(1)})

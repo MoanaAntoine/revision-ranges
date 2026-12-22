@@ -83,7 +83,10 @@ function checkStep(sel,sol,k){
   const pick=s=>Object.fromEntries(owned(s,k).map(h=>[h,k]));return check(pick(sel),pick(sol));
 }
 // Consultation par profondeur : réunit les opens de toutes les positions, tables combinées ou ranges séparées
-const FIRST=POS.slice(0,7);
+// Tables 6-max : on attend LJ, HJ, CO, BU (pour du full ring : POS.slice(0,7) et sixMax sans effet)
+const FIRST=POS.slice(3,7);
+// UTG d'une table 6-max = LJ ; une table qui a aussi UTG+1, UTG+2 ou LJ garde ses noms
+const sixMax=N=>N.some(n=>/^(UTG\+[12]|LJ)$/.test(posName(n)))?N:N.map(n=>posName(n)==='UTG'?'LJ':n);
 // « 75 bb », « 75BB », « 20-25 bb » ; sous 5 bb c'est une taille de relance (open 2,5 bb)
 const depthOf=r=>{for(const t of[r.name,r.cat,r.ask])for(const m of(t||'').matchAll(/(\d+(?:[.,]\d+)?)(?:\s*[-–à]\s*(\d+))?\s*(?:bb|blindes?)(?![a-z])/gi)){const n=parseFloat(m[1].replace(',','.'));if(n>=5)return m[2]?n+'-'+m[2]:''+n}return''};
 const posName=n=>{const t=n.trim().toUpperCase().replace(/\s/g,'');return/^(BU|BTN|BT|BUTTON|BOUTON)$/.test(t)?'BU':/^(LJ|LOJACK)$/.test(t)?'LJ':/^(HJ|HIJACK)$/.test(t)?'HJ':/^(CO|CUTOFF|CUT-OFF)$/.test(t)?'CO':/^(SB|SMALLBLIND|PETITEBLINDE)$/.test(t)?'SB':/^UTG\+?[12]$/.test(t)?'UTG+'+t.at(-1):t==='EP'?'UTG':n.trim()};
@@ -99,13 +102,13 @@ function openPos(r){
 function openBook(rs){
   const E=new Map();
   for(const r of[...rs].sort((a,b)=>b.t-a.t)){
-    let P;if(r.seq){const u=[];P=r.acts.map(a=>{u.push(...a.h);return{n:posName(a.n),h:[...u]}})}
-    else{const n=openPos(r);if(!n)continue;P=[{n,h:r.acts[0].h}]}
+    let P;if(r.seq){const u=[],N=sixMax(r.acts.map(a=>a.n));P=r.acts.map((a,i)=>{u.push(...a.h);return{n:posName(N[i]),h:[...u]}})}
+    else{const n=sixMax([openPos(r)])[0];if(!n)continue;P=[{n,h:r.acts[0].h}]}
     P=P.filter(p=>p.n!=='SB'&&p.n!=='BB');if(!P.length)continue;
     const d=depthOf(r),key=d?'d'+d:r.seq?'r'+r.id:'?',e=E.get(key)||{key,d,label:d?d+' bb':r.seq?r.name:'Sans profondeur',pos:[],src:[],clash:[]};E.set(key,e);
     let last=-1,used=false;
     P.forEach((p,i)=>{
-      const f=FIRST.indexOf(p.n),at=last=f>=0?f:p.n.toUpperCase()==='MP'?2.5:last+.01*(i+1),q=e.pos.find(x=>x.n===p.n),h=HANDS.filter(x=>p.h.includes(x));
+      const f=POS.indexOf(p.n),at=last=f>=0?f:p.n.toUpperCase()==='MP'?3.5:last+.01*(i+1),q=e.pos.find(x=>x.n===p.n),h=HANDS.filter(x=>p.h.includes(x));
       if(!q){e.pos.push({n:p.n,at,h});used=true}else if(q.h.join()!==h.join()&&!e.clash.includes(p.n))e.clash.push(p.n);
     });
     if(used)e.src.push({id:r.id,name:r.name,seq:r.seq});

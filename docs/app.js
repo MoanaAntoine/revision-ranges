@@ -63,7 +63,7 @@ let tt;function toast(m){$('#toast').textContent=m;clearTimeout(tt);tt=setTimeou
 const ranges=()=>Object.entries(store).filter(([,d])=>d.k==='range').map(([id,d])=>({id,...d,s:{...NEW,...d.s}}));
 const hands=r=>r.h?r.h.split(' '):[];
 // Les ranges d'avant le multi-actions n'ont que h : une seule action sans nom. h reste toujours l'union.
-const acts=r=>r.acts?.length?r.acts.map(a=>({n:a.n,h:hands(a)})):[{n:'',h:hands(r)}];
+const acts=r=>r.acts?.length?(r.seq?sixMax(r.acts.map(a=>a.n)):r.acts.map(a=>a.n)).map((n,i)=>({n,h:hands(r.acts[i])})):[{n:'',h:hands(r)}];
 const solution=r=>toSel(acts(r).map(a=>a.h));
 const pack=A=>{const L=A.map(a=>({n:a.n,h:HANDS.filter(h=>new Set(a.h).has(h)).join(' ')})),u=new Set(A.flatMap(a=>[...a.h]));return{h:HANDS.filter(h=>u.has(h)).join(' '),acts:L.length>1?L:null}};
 const dot=k=>`<i class="dot" style="background:${COL[k]}"></i>`;
