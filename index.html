@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Révision de ranges</title>
+<meta name="claude:search" content="Application mobile de révision de ranges de poker par répétition espacée, dans l'esprit d'Anki. On reconstruit chaque range sur une grille 13×13 vierge en touchant les bottoms, l'application corrige l'application corrige main par main, avec une ou plusieurs actions par grille (3-bet, call, fold), puis planifie la prochaine révision. Bibliothèque de ranges, partage des ranges entre amis avec une progression privée pour chacun, import en notation standard, suivi de progression. Look tapis bleu et cartes blanches.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--felt:light-dark(#123f94,#0c2350);--felt2:light-dark(#0d3178,#143266);--bg:light-dark(#fff,#0a1326);--ink:light-dark(#121826,#edf1fa);--dim:light-dark(#525c70,#a6b1c8);--rule:light-dark(#d9dee8,#26365a);--soft:light-dark(#f0f3f9,#14213f);--link:light-dark(#123f94,#9dbdff);--red:#d3263a;--redtxt:light-dark(#b3162a,#ff8d99);--gold:#ffc53d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:34px}h2{font-size:25px}h3{font-size:20px}p{margin:0}
+.in{max-width:600px;margin:auto;padding-inline:16px}
+#app{min-height:100%;padding-bottom:96px}#app.full{padding-bottom:0}
+.felt{background:var(--felt);color:#fff;padding-block:22px}
+.felt p{color:#d5e0f7}
+.sec{padding-block:24px;display:grid;gap:14px}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;min-height:44px;border-radius:8px;padding:8px 14px;font-weight:600;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+.go{background:var(--red);color:#fff;width:100%;min-height:54px;font-size:18px}
+.alt{background:var(--soft);color:var(--link)}
+.felt .alt{background:var(--felt2);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 auto}claude-share button{white-space:nowrap}.pickfile{position:relative;display:grid;place-items:center;min-height:44px;border-radius:8px;background:var(--soft);color:var(--link)}.pickfile:focus-within{outline:3px solid var(--gold)}.pickfile input{position:absolute;inset:0;opacity:0;cursor:pointer;height:100%}.tick{display:flex;align-items:center;gap:12px;min-height:44px}.tick input{flex:none;width:24px;height:24px;min-height:0;accent-color:var(--red)}.felt input{color:var(--ink);border-color:transparent}.felt label{color:#fff}
+input,textarea,select{width:100%;min-height:46px;border:1px solid var(--dim);border-radius:8px;background:var(--bg);padding:10px 12px;font-size:16px}
+textarea{resize:vertical;min-height:84px}
+label{display:grid;gap:5px;font-weight:600}small{font-size:14px;color:var(--dim);font-weight:400}
+nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--rule);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav .in{display:flex;padding:0}nav button{flex:1;min-height:58px;border-radius:0;color:var(--dim);border-top:3px solid transparent}
+nav [aria-current]{color:var(--link);border-color:var(--red)}
+.foot{position:sticky;bottom:0;margin-top:auto;background:var(--felt);padding-block:8px calc(10px + env(safe-area-inset-bottom,0px));z-index:2}
+/* grille */
+.g{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:1px;width:100%;max-width:max(300px,min(560px,calc(100dvh - 270px)));margin:auto;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;background:var(--felt2);padding:1px}
+.quiz .g:not(.ro){max-width:max(300px,min(560px,calc(100dvh - 302px)))}
+.g.ro{touch-action:auto}
+.g button{all:unset;box-sizing:border-box;aspect-ratio:1;display:grid;place-items:center;position:relative;font:600 clamp(12px,3.5vw,17px)/1 "Barlow Condensed","Arial Narrow",sans-serif;background:#fff;color:#3b465c;cursor:pointer}
+.g .o{background:#e6ebf5}.g .p{background:#c9d5ec;color:#121826}
+.g .on{background:#2f6fe4;color:#fff}
+.g .a1{background:#14805a}.g .a2{background:#7a45c9}.g .a3{background:#a3387f}
+.g .swap{color:#fff;box-shadow:inset 0 0 0 2px var(--gold)}
+.pick{display:flex;gap:8px}.pick .seg{flex:1}.pick .seg button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:4px solid var(--c)}.pick .seg [aria-pressed=true]{background:var(--c);color:#fff}.pick>.alt{flex:none;padding-inline:10px}
+.dot{display:inline-block;flex:none;width:14px;height:14px;border-radius:3px;border:1px solid #fff}.act{display:flex;gap:8px;align-items:baseline;padding-block:2px}.actrow{display:grid;gap:8px}
+.g .pre{box-shadow:inset 0 0 0 2px #121826}
+.g button:focus-visible{outline:3px solid var(--gold);outline-offset:-3px;z-index:1}
+.g.ro button{cursor:default}
+.g .miss{background:var(--gold);color:#121826}.g .extra{background:var(--red);color:#fff}
+.g .extra::after{content:"";position:absolute;inset:0;background:linear-gradient(to top right,transparent 46%,#fff 46% 54%,transparent 54%);opacity:.75}
+.g .miss::after{content:"";position:absolute;inset:2px;border:1.5px dashed #121826}
+.bleed{max-width:600px;margin:auto;padding-inline:4px}
+.read{font:600 19px/1.25 "Barlow Condensed","Arial Narrow",sans-serif;min-height:48px;color:#fff}
+.seg{display:flex;background:var(--felt2);border-radius:8px;padding:3px}.seg button{flex:1;color:#d5e0f7;padding:6px;min-height:44px}.seg [aria-pressed=true]{background:#fff;color:#123f94}
+.quiz{min-height:100dvh;display:flex;flex-direction:column;gap:12px;padding-block:10px 0}.quiz>*{width:100%}
+.top{display:flex;align-items:center;gap:8px;justify-content:space-between}.top button{color:#fff;padding-inline:4px}
+.big{font:700 72px/.9 "Barlow Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.trio b{display:block;font:700 34px/1 "Barlow Condensed","Arial Narrow",sans-serif}
+.grades{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.grades button{background:#fff;color:#123f94;padding:6px 2px;line-height:1.2;font-size:15px}.grades span{display:block;font-weight:500;font-size:13px;color:#525c70}.grades .sug{background:var(--gold);color:#121826}.grades .sug span{color:#121826}
+.fix{display:grid;gap:6px}.fix div{display:flex;gap:10px;align-items:baseline}.fix i{flex:none;width:14px;height:14px;border-radius:3px}
+.item{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;width:100%;padding:10px 0;border-radius:0;border-top:1px solid var(--rule);font-weight:400}
+.item svg{width:52px;height:52px;background:var(--soft)}.item b{display:block;font-weight:600}.item em{font-style:normal;font-size:14px;color:var(--dim)}.item .due{color:var(--redtxt);font-weight:600}
+.bars{display:flex;align-items:end;gap:4px;height:130px}.bars div{flex:1;text-align:center;font-size:13px;color:var(--dim)}.bars u{display:block;background:var(--felt);min-height:2px;border-radius:3px 3px 0 0}:root[data-theme=dark] .bars u{background:#4d84ec}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .bars u{background:#4d84ec}}
+.err{color:var(--redtxt);font-weight:600}
+#toast{pointer-events:none;position:fixed;inset:auto 16px 84px;margin:auto;max-width:420px;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:8px;text-align:center;font-weight:600}#toast:empty{display:none}
+</style></head><body>
+<main id="app"><div class="felt"><div class="in"><h1>Révision de ranges</h1><p id="wait">Chargement de tes ranges…</p></div></div></main>
+<nav id="nav" hidden></nav><div id="toast" role="status"></div>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body></html>

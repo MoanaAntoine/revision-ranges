@@ -1,0 +1,8 @@
+// Hors ligne : tout est servi depuis le cache ; une nouvelle version s'installe en arrière-plan
+const NAME='ranges-__VERSION__',FILES=__FILES__;
+self.addEventListener('install',e=>e.waitUntil(caches.open(NAME).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('ranges-')&&n!==NAME).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{
+  if(e.request.method!=='GET'||!e.request.url.startsWith(self.registration.scope))return;
+  e.respondWith(caches.open(NAME).then(async c=>await c.match(e.request.mode==='navigate'?'./':e.request,{ignoreSearch:true})||fetch(e.request)));
+});

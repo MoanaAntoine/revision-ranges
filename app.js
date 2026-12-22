@@ -1,0 +1,314 @@
+{
+const $=s=>document.querySelector(s),app=$('#app'),nav=$('#nav');
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const PACK=[['UTG','55+, A2s+, K9s+, QTs+, JTs, T9s, 98s, ATo+, KJo+'],['HJ','44+, A2s+, K7s+, Q9s+, J9s+, T9s, 98s, 87s, 76s, ATo+, KTo+, QJo'],['CO','22+, A2s+, K4s+, Q8s+, J8s+, T8s+, 97s+, 87s, 76s, 65s, A8o+, KTo+, QTo+, JTo'],['BTN','22+, A2s+, K2s+, Q3s+, J5s+, T6s+, 96s+, 85s+, 75s+, 64s+, 54s, A3o+, K8o+, Q9o+, J9o+, T9o'],['SB','22+, A2s+, K3s+, Q5s+, J7s+, T7s+, 97s+, 86s+, 75s+, 65s, 54s, A5o+, K9o+, QTo+, JTo']];
+const DEMO=['Défense BB','BB vs open BTN','BTN ouvre à 2,5 bb, SB passe. Que fais-tu en BB ?','3-bet = TT+, ATs+, A5s-A4s, KJs+, QJs, AJo+, KQo / Call = 99-22, A9s-A6s, A3s-A2s, KTs-K2s, QTs-Q4s, J7s+, T7s+, 96s+, 86s+, 75s+, 64s+, 53s+, 43s, ATo-A3o, KJo-K9o, Q9o+, J9o+, T9o, 98o'];
+const COL=['#2f6fe4','#14805a','#7a45c9','#a3387f'],NAMES=['3-bet','Call','4-bet','All-in'];
+const GR=['','À revoir','Difficile','Bien','Facile'];
+
+/* ---------- Stockage : base privée du compte, sinon ce navigateur ---------- */
+let store={},pals=[],col=null,db=null,uid=null,mig=false,ready=false,S={view:'home',mode:'b'},undo=[],sure=null;
+const KEY='ranges-v1',pend={},busy={};
+const lsGet=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch{return{}}};
+const lsSet=()=>{try{localStorage.setItem(KEY,JSON.stringify(store))}catch{toast('Enregistrement impossible sur cet appareil')}};
+// '@' = la fiche publique (mes ranges partagées), tout le reste est privé
+const ref=id=>id==='@'?db.doc('shared/'+uid):col.doc(id),body=id=>id==='@'?myCard():store[id];
+const put=(id,d)=>{store[id]=d;save(id)},del=id=>{delete store[id];save(id)};
+function save(id){if(id!=='@'&&!col)return lsSet();pend[id]=1;if(!busy[id])flush(id)}
+async function flush(id,n=0){
+  busy[id]=1;delete pend[id];
+  try{const d=body(id);await(d?ref(id).set(d):ref(id).delete());if(mig&&!Object.values(busy).filter(Boolean).slice(1).length&&!Object.keys(pend).length){mig=false;try{localStorage.removeItem(KEY)}catch{}}}
+  catch(e){
+    if(e?.code==='invalid_argument'){ // droit d'écriture refusé
+      busy[id]=0;
+      if(id==='@'){last='';return toast('Pour partager, demande au propriétaire de t’inviter comme éditeur')}
+      if(col){col=null;mig=false;lsSet();toast('Progression enregistrée sur cet appareil seulement')}else lsSet();return;
+    }
+    if(n<4){await new Promise(r=>setTimeout(r,1000*2**n));return flush(id,n+1)}if(id==='@')last='';toast('Non enregistré : vérifie ta connexion');
+  }
+  busy[id]=0;if(pend[id])flush(id);
+}
+async function connect(){
+  if(!window.claude?.use)return local();
+  const slow=setTimeout(()=>{if(!ready&&$('#wait'))$('#wait').textContent='La connexion est lente, encore un instant…'},10000);
+  try{
+    const[d,user]=await Promise.all([claude.use('db'),claude.use('user')]),id=d&&user&&await user.id();
+    db=d;uid=id||null;
+    // Les ranges des amis arrivent à part et ne se mélangent jamais aux données privées
+    try{db?.collection('shared').onSnapshot(q=>{pals=q.docs.map(x=>readCard(x.id,x.data())).filter(Boolean);calm()},()=>{});}catch{}
+    if(!id)return local();
+    const c=db.collection('data/users/'+id);
+    const stop=c.onSnapshot(q=>{
+      if(ready&&!col)return stop?.();
+      if(q.metadata?.fromCache&&!ready)return;
+      const seen={};
+      q.docs.forEach(d=>{seen[d.id]=1;if(!pend[d.id]&&!busy[d.id])store[d.id]=d.data()});
+      if(!q.metadata?.fromCache)for(const k in store)if(!seen[k]&&!pend[k]&&!busy[k])delete store[k];
+      if(!ready){
+        col=c;
+        const old=lsGet(),miss=Object.keys(old).filter(k=>!store[k]);mig=!!miss.length;if(!mig)try{localStorage.removeItem(KEY)}catch{}miss.forEach(k=>put(k,old[k]));
+        start();
+      }else calm();
+    },()=>{if(!ready&&$('#wait'))$('#wait').textContent='Tes ranges n’ont pas pu être chargées. Ferme puis rouvre la page.';else toast('Synchronisation interrompue : rouvre la page')});
+  }catch{local()}finally{clearTimeout(slow)}
+}
+function local(){if(ready)return;store=lsGet();start()}
+function start(){ready=true;if(S.id&&!rng(S.id))S={view:'home',mode:S.mode};draw()}
+// Rafraîchit sans déranger une saisie
+const calm=()=>{if(ready&&['home','lib','pals','stats'].includes(S.view)&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName))draw()};
+setInterval(()=>S.view==='home'&&calm(),30000);
+let tt;function toast(m){$('#toast').textContent=m;clearTimeout(tt);tt=setTimeout(()=>$('#toast').textContent='',3500)}
+
+/* ---------- Données ---------- */
+const ranges=()=>Object.entries(store).filter(([,d])=>d.k==='range').map(([id,d])=>({id,...d,s:{...NEW,...d.s}}));
+const hands=r=>r.h?r.h.split(' '):[];
+// Les ranges d'avant le multi-actions n'ont que h : une seule action sans nom. h reste toujours l'union.
+const acts=r=>r.acts?.length?r.acts.map(a=>({n:a.n,h:hands(a)})):[{n:'',h:hands(r)}];
+const solution=r=>toSel(acts(r).map(a=>a.h));
+const pack=A=>{const L=A.map(a=>({n:a.n,h:HANDS.filter(h=>new Set(a.h).has(h)).join(' ')})),u=new Set(A.flatMap(a=>[...a.h]));return{h:HANDS.filter(h=>u.has(h)).join(' '),acts:L.length>1?L:null}};
+const dot=k=>`<i class="dot" style="background:${COL[k]}"></i>`;
+const detail=A=>A.length<2?`${pct(count(A[0].h))} · ${notation(A[0].h)}`:A.map((a,k)=>`<span class="act">${dot(k)}<span><b>${esc(a.n)}</b> ${pct(count(a.h))} · ${notation(a.h)}</span></span>`).join('');
+const day=k=>store['d-'+k]||{k:'day',n:0,ok:0,nw:0};
+const perDay=()=>store.set?.perDay??5;
+const q=()=>{const n=Date.now();return queue(ranges(),n,perDay()-day(dayKey(n)).nw)};
+let seq=0;const add=(cat,name,ask,A,more)=>put('r-'+Date.now().toString(36)+(seq++).toString(36)+Math.random().toString(36).slice(2,6),{k:'range',cat,name,ask,...pack(A),t:Date.now()+seq,s:{...NEW},miss:{},...more});
+const streak=()=>{const n=Date.now();let i=day(dayKey(n)).n?0:-1,c=0;while(day(dayKey(n,i)).n){c++;i--}return c};
+const plural=(n,w)=>n+' '+w+(n>1?'s':'');
+const when=r=>{const s=r.s,n=Date.now();if(s.st==='new')return'Nouvelle';if(s.due<=n)return'<span class="due">À réviser</span>';if(s.st!=='review')return'Dans '+Math.max(1,Math.round((s.due-n)/MIN))+' min';const d=Math.round((s.due-dayStart(n))/DAY);return d<=1?'Demain':'Dans '+d+' jours'};
+
+/* ---------- Partage ---------- */
+const nick=()=>store.set?.nick||'';
+const myCard=()=>({k:'share',name:nick(),ranges:ranges().filter(r=>r.pub&&!r.from).sort((a,b)=>a.t-b.t).map(r=>({id:r.id,cat:r.cat,name:r.name,ask:r.ask||'',acts:acts(r).map(a=>({n:a.n,h:notation(a.h)}))}))});
+let last='';
+const publish=()=>{if(!db||!uid)return toast('Le partage demande d’être connecté à ton compte Claude');const j=JSON.stringify(myCard());if(j.length>25e4)return toast('Trop de ranges partagées : retires-en quelques-unes');if(j===last)return;last=j;save('@');if(!nick())toast('Partagé. Choisis un pseudo dans Amis')};
+// Fiche d'un ami : contenu écrit par quelqu'un d'autre, donc tout est contrôlé
+function readCard(u,d){
+  if(d?.k!=='share'||!Array.isArray(d.ranges))return null;
+  const txt=(x,n)=>typeof x==='string'?x.slice(0,n):'';
+  return{u,name:txt(d.name,20)||'Ami sans pseudo',list:d.ranges.flatMap(r=>{
+    if(!r||typeof r.id!=='string'||!txt(r.name,1)||!Array.isArray(r.acts)||!r.acts.length||r.acts.length>4)return[];
+    const A=r.acts.map(a=>({n:txt(a?.n,14),...parse(txt(a?.h,3000))})),n=A.reduce((x,a)=>x+a.set.size,0);
+    if(A.some(a=>a.bad.length||!a.set.size)||new Set(A.flatMap(a=>[...a.set])).size!==n)return[];
+    return[{u,rid:r.id,key:'u:'+u+'|'+r.id,cat:txt(r.cat,60)||'Sans groupe',name:txt(r.name,80),ask:txt(r.ask,300),...pack(A.map(a=>({n:a.n,h:a.set})))}];
+  })};
+}
+const friends=()=>pals.filter(p=>p.u!==uid&&p.list.length);
+const pal=u=>pals.find(p=>p.u===u)?.name||'Un ami',de=u=>{const p=pals.find(p=>p.u===u);return p?'de '+p.name:'d’un ami'};
+const theirs=(u,rid)=>pals.find(p=>p.u===u)?.list.find(r=>r.rid===rid);
+const copyOf=r=>ranges().find(x=>x.from?.u===r.u&&x.from.id===r.rid);
+const sig=r=>JSON.stringify([r.cat,r.name,r.ask||'',acts(r)]);
+const newer=r=>{const t=r.from&&theirs(r.from.u,r.from.id);return t&&sig(t)!==sig(r)?t:null};
+const take=r=>{if(!copyOf(r))add(r.cat,r.name,r.ask,acts(r),{from:{u:r.u,id:r.rid}})};
+const rng=id=>store[id]||S.guest||null;
+const guest=id=>id.startsWith('u:')?friends().flatMap(p=>p.list).find(r=>r.key===id):undefined;
+
+/* ---------- Sauvegarde complète ---------- */
+const solo=!window.claude?.use; // version installée, sans compte Claude
+const backup=()=>JSON.stringify({app:'ranges',v:1,at:Date.now(),store});
+const saved=()=>put('set',{...store.set,k:'set',bk:Date.now()});
+// Fusionne sans rien perdre : pour une même range ou un même jour, on garde le plus avancé
+function restore(text){
+  let d;try{d=JSON.parse(text)}catch{}
+  if(d?.app!=='ranges'||!d.store||typeof d.store!=='object')return null;
+  const num=(x,v)=>Number.isFinite(x)?x:v,txt=(x,n)=>typeof x==='string'?x.slice(0,n):'',res={n:0,bad:0},known=new Set(HANDS);
+  for(const[id,x]of Object.entries(d.store)){
+    if(x?.k==='range'&&/^r-\w+$/.test(id)){
+      const L=(x.acts?.length?x.acts:[{n:'',h:x.h}]).slice(0,4).map(a=>({n:txt(a?.n,14),h:txt(a?.h,900).split(' ').filter(h=>known.has(h))})),s=x.s||{};
+      if(!txt(x.name,1)||L.some(a=>!a.h.length)||new Set(L.flatMap(a=>a.h)).size!==L.reduce((n,a)=>n+a.h.length,0)){res.bad++;continue}
+      res.n++;
+      if(store[id]&&(store[id].s?.reps||0)>num(s.reps,0))continue;
+      put(id,{k:'range',cat:txt(x.cat,200)||'Sans groupe',name:txt(x.name,200),ask:txt(x.ask,1000),...pack(L),t:num(x.t,Date.now()),
+        s:{st:['new','learn','relearn','review'].includes(s.st)?s.st:'new',step:num(s.step,0),ivl:num(s.ivl,0),ease:num(s.ease,2.5),due:num(s.due,0),reps:num(s.reps,0),lapses:num(s.lapses,0)},
+        miss:Object.fromEntries(Object.entries(x.miss||{}).filter(([h,n])=>known.has(h)&&Number.isFinite(n))),last:num(x.last,null),pub:x.pub===true,from:typeof x.from?.u==='string'&&typeof x.from.id==='string'?{u:x.from.u,id:x.from.id}:null});
+    }else if(x?.k==='day'&&/^d-\d{4}-\d\d-\d\d$/.test(id)){if(num(x.n,0)>(store[id]?.n||0))put(id,{k:'day',n:num(x.n,0),ok:num(x.ok,0),nw:num(x.nw,0)})}
+    else if(id==='set'){const o={k:'set'};if(Number.isFinite(x?.perDay))o.perDay=x.perDay;if(txt(x?.nick,20))o.nick=txt(x.nick,20);put('set',{...o,...store.set})}
+  }
+  return res;
+}
+const restored=x=>{if(!x)return toast('Ce n’est pas une sauvegarde de cette application');S.bulk='';to('home');toast(plural(x.n,'range')+' et ta progression restaurée'+(x.n>1?'s':'')+(x.bad?', '+x.bad+' illisible'+(x.bad>1?'s':''):''))};
+
+/* ---------- Grille ---------- */
+const label=(A,k)=>k===undefined?'fold':A[k]?.n||'sélectionnée';
+const cls=(h,k)=>(h[2]||'p')+(k===undefined?'':' on a'+k);
+const grid=(sel,A,res,sol)=>{
+  const why={};['extra','miss','swap'].forEach(x=>res?.[x]?.forEach(h=>why[h]=x));
+  return`<div class="g${res?' ro':''}" role="group" aria-label="Grille des 169 mains">${HANDS.map((h,i)=>{
+    const k=sel[h],w=why[h],sty=w==='swap'?` style="background:linear-gradient(135deg,${COL[k]} 50%,${COL[sol[h]]} 50%)"`:'';
+    const txt=w==='extra'?'en trop':w==='miss'?'oubliée, '+label(A,sol[h]):w==='swap'?label(A,k)+' au lieu de '+label(A,sol[h]):label(A,k);
+    return`<button data-h="${h}" tabindex="${i?-1:0}" class="${w?(h[2]||'p')+' '+w:cls(h,k)}"${sty} aria-label="${h} ${esc(txt)}">${h}</button>`}).join('')}</div>`};
+const mini=L=>`<svg viewBox="0 0 13 13" aria-hidden="true">${L.map((l,k)=>{const s=new Set(l);return`<path fill="${COL[k]}" d="${HANDS.map((x,i)=>s.has(x)?`M${i%13} ${i/13|0}h1v1h-1z`:'').join('')}"/>`}).join('')}</svg>`;
+const minis=r=>mini(acts(r).map(a=>a.h));
+const curActs=()=>S.view==='edit'?S.f.acts:acts(rng(S.id));
+const paint=(sel,pre)=>{const A=curActs();document.querySelectorAll('.g button').forEach(b=>{const h=b.dataset.h;b.className=cls(h,sel[h])+(h===pre?' pre':'');b.setAttribute('aria-label',h+' '+label(A,sel[h]))});read(sel,pre)};
+const read=(sel,pre)=>{
+  const e=$('#read'),A=curActs(),L=owned(sel,S.act);
+  if(e)e.textContent=(pre?pre+' · ':'')+(A.length>1?A[S.act].n+' ':'')+pct(count(L))+' · '+(notation(L)||(A.length>1?'aucune main':'range vide'));
+  const u=$('#undo');if(u)u.disabled=!undo.length;
+};
+const setSel=(s,keep)=>{if(!keep)undo.push(S.sel);S.sel=s;paint(s);if(S.view==='edit'){S.f.acts.forEach((a,k)=>{a.h=notation(owned(s,k));$('#a-h-'+k).value=a.h});$('#bad').textContent=''}};
+let drag=null;
+const cell=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest?.('.g button')?.dataset.h;
+const trial=(h,first)=>{
+  if(S.mode==='b')drag.now=h?tapBottom(S.sel,h,S.act):{...S.sel};
+  else if(h){if(first)drag.val=drag.now[h]!==S.act;if(drag.val)drag.now[h]=S.act;else if(drag.now[h]===S.act)delete drag.now[h]}
+  paint(drag.now,h);
+};
+app.addEventListener('pointerdown',e=>{const b=e.target.closest('.g:not(.ro) button');if(!b||drag||e.button)return;drag={id:e.pointerId,now:{...S.sel},h:b.dataset.h};trial(drag.h,true)});
+addEventListener('pointermove',e=>{if(drag?.id!==e.pointerId)return;const h=cell(e);if(h!==drag.h){drag.h=h;trial(h)}});
+addEventListener('pointerup',e=>{if(drag?.id!==e.pointerId)return;const s=drag.now,chg=!same(s,S.sel);drag=null;chg?setSel(s):paint(S.sel)});
+addEventListener('pointercancel',e=>{if(drag?.id===e.pointerId){drag=null;paint(S.sel)}});
+app.addEventListener('keydown',e=>{
+  const b=e.target.closest('.g button'),d={ArrowLeft:-1,ArrowRight:1,ArrowUp:-13,ArrowDown:13}[e.key];if(!b||!d)return;
+  e.preventDefault();const n=document.querySelectorAll('.g button')[HANDS.indexOf(b.dataset.h)+d];if(n){b.tabIndex=-1;n.tabIndex=0;n.focus()}
+});
+const modeName=()=>S.mode==='b'?'Par bottom':'Par main';
+const tools=()=>{const A=curActs();return A.length<2?`<div class="seg"><button data-a="mode" data-v="b" aria-pressed="${S.mode==='b'}">Par bottom</button><button data-a="mode" data-v="m" aria-pressed="${S.mode==='m'}">Main par main</button></div>`
+  :`<div class="pick"><div class="seg">${A.map((a,k)=>`<button data-a="act" data-v="${k}" style="--c:${COL[k]}" aria-pressed="${k===S.act}">${esc(a.n)||'Action '+(k+1)}</button>`).join('')}</div><button class="alt" id="swapmode" data-a="mode" aria-label="Changer le mode de saisie">${modeName()}</button></div>`};
+const hint=()=>(S.mode==='b'?'Touche la main la plus faible : tout se remplit au-dessus. Retouche-la pour effacer.':'Touche ou glisse pour ajouter ou retirer des mains une à une.')+(curActs().length>1?' Choisis l’action avant de peindre ; une main non peinte est un fold.':'');
+
+/* ---------- Écrans ---------- */
+const V={
+home(){
+  const all=ranges(),Q=q(),n=Q.all.length,st=streak(),d=day(dayKey(Date.now()));
+  if(!all.length)return`<div class="felt"><div class="in" style="display:grid;gap:18px"><h1>Révision de ranges</h1><p>Une situation, une grille vierge : tu reconstruis la range, l’app corrige et choisit quand te la reposer.</p><div class="bleed" style="width:min(100%,300px)" aria-hidden="true">${mini(parseActs(DEMO[3]).acts.map(a=>a.h)).replace('<svg','<svg style="display:block;background:#fff"')}</div><button class="go" data-a="pack">Charger 6 ranges 6-max pour essayer</button><div class="row"><button class="alt" data-a="new">Créer une range</button><button class="alt" data-a="io">Importer mes ranges</button></div><p>5 opens et une défense de BB (3-bet, call), 100 bb. Ces ranges sont simplifiées et indicatives : remplace-les par les tiennes.</p></div></div>`;
+  const next=all.filter(r=>r.s.st!=='new'&&r.s.due>Date.now()).sort((a,b)=>a.s.due-b.s.due)[0];
+  return`<div class="felt"><div class="in" style="display:grid;gap:18px"><h1>${n?'À réviser maintenant':'C’est tout pour aujourd’hui'}</h1>
+  ${n?`<div class="big">${n}</div><div class="trio"><p><b>${Q.rev.length}</b>révision${Q.rev.length>1?'s':''}</p><p><b>${Q.learn.length+Q.ahead.length}</b>en cours</p><p><b>${Q.fresh.length}</b>nouvelle${Q.fresh.length>1?'s':''}</p></div><button class="go" data-a="go">Commencer</button>`:`<p>${next?'Prochaine range : '+esc(next.name)+', '+when(next).toLowerCase()+'.':'Ajoute des ranges pour continuer.'}</p><button class="alt" data-a="rand">M’entraîner sur une range au hasard</button>`}</div></div>
+  <div class="in sec"><div class="trio"><p><b>${st}</b>jour${st>1?'s':''} d’affilée</p><p><b>${d.n}</b>réponse${d.n>1?'s':''} ce jour</p><p><b>${all.length}</b>range${all.length>1?'s':''}</p></div>
+  ${solo&&Date.now()-(store.set?.bk||Math.min(...all.map(r=>r.t)))>14*DAY?'<button class="alt" data-a="io">Pense à sauvegarder ta progression</button>':''}<h2>7 prochains jours</h2>${bars([...Array(7)].map((_,i)=>[i?dl(i):'Auj.',i?all.filter(r=>r.s.st==='review'&&r.s.due>=dayStart(Date.now(),i)&&r.s.due<dayStart(Date.now(),i+1)).length:n]))}</div>`},
+quiz(){
+  const r=rng(S.id),res=S.res,L=acts(r),sol=solution(r),multi=L.length>1,s={...NEW,...r.s},now=Date.now();
+  const top=`<div class="top" style="margin-bottom:-14px"><button data-a="quit">Quitter</button><span>${S.free?'Entraînement libre':plural(q().all.length,'range')+' à faire'}</span></div><div><p style="font-size:14px">${esc(r.cat)}</p><h2>${esc(r.name)}</h2>${res?`<h1 tabindex="-1" id="verdict" style="margin-top:6px">${res.exact?'Range exacte':res.score>=90?'Presque : '+res.score+' %':'À retravailler : '+res.score+' %'}</h1>`:r.ask?`<p>${esc(r.ask)}</p>`:''}</div>`;
+  if(!res)return`<div class="felt" style="padding:0"><div class="in quiz">${top}${tools()}<div style="margin-inline:-12px;width:auto">${grid(S.sel,L)}</div><div id="read" class="read"></div><p id="hint" style="font-size:15px">${hint()}</p><div class="foot row" style="flex-wrap:nowrap"><button class="alt" id="undo" data-a="undo">Annuler</button><button class="alt" data-a="clear">Vider</button><button class="go" style="width:auto" data-a="check">Valider</button></div></div></div>`;
+  const li=(c,t,h)=>h.length?`<div><i style="background:${c}"></i><p><b>${t}</b> (${count(h)} combos) : ${notation(h)}</p></div>`:'';
+  const mix=L.flatMap((a,x)=>L.map((b,y)=>li(`linear-gradient(135deg,${COL[x]} 50%,${COL[y]} 50%)`,`${esc(a.n)} au lieu de ${esc(b.n)}`,res.swap.filter(h=>S.sel[h]===x&&sol[h]===y)))).join('');
+  const lost=L.map((a,k)=>li('var(--gold)',multi?'Oubliées en '+esc(a.n):'Oubliées',res.miss.filter(h=>sol[h]===k))).join('');
+  return`<div class="felt" style="padding:0"><div class="in quiz">${top}<div style="margin-inline:-12px;width:auto">${S.sol?grid(sol,L,{}):grid(S.sel,L,res,sol)}</div>${res.exact?'':`<div class="seg"><button data-a="see" data-v="" aria-pressed="${!S.sol}">Mes erreurs</button><button data-a="see" data-v="1" aria-pressed="${!!S.sol}">Solution</button></div>`}
+  <div class="fix">${mix}${lost}${li('var(--red)',multi?'En trop (fold)':'En trop',res.extra)}${L.map((a,k)=>`<div><i style="background:${COL[k]}"></i><p><b>Solution${multi?' '+esc(a.n):''}</b> (${pct(count(a.h))}) : ${notation(a.h)}</p></div>`).join('')}</div>
+  <div class="foot">${S.free?`<div class="row"><button class="alt" data-a="again">Recommencer</button><button class="go" style="width:auto" data-a="quit">Terminer</button></div>`:`<p>Revoir cette range dans :</p><div class="grades">${[1,2,3,4].map(g=>`<button data-a="grade" data-v="${g}" class="${g===res.grade?'sug':''}">${GR[g]}<span>${delay(schedule(s,g,now),now)}</span></button>`).join('')}</div>`}</div></div></div>`},
+lib(){
+  const f=(S.find||'').toLowerCase(),cats={};
+  ranges().filter(r=>(r.cat+' '+r.name+' '+r.ask).toLowerCase().includes(f)).sort((a,b)=>a.t-b.t).forEach(r=>(cats[r.cat]??=[]).push(r));
+  return`<div class="felt"><div class="in" style="display:grid;gap:14px"><h1>Mes ranges</h1><div class="row"><button class="alt" data-a="new">Créer</button><button class="alt" data-a="io">Importer, sauvegarder</button></div></div></div><div class="in sec"><input id="find" type="search" placeholder="Rechercher" aria-label="Rechercher une range" value="${esc(S.find)}">
+  ${Object.entries(cats).map(([c,L])=>`<section><h2 style="padding-bottom:10px">${esc(c)}</h2>${L.map(r=>`<button class="item" data-a="open" data-v="${esc(r.id)}">${minis(r)}<span><b>${esc(r.name)}</b><em>${r.acts?.length?acts(r).map(a=>esc(a.n)+' '+pct(count(a.h))).join(', '):pct(count(hands(r)))}${r.last!=null?' · dernier score '+Number(r.last)+' %':''}${r.from?' · '+esc(de(r.from.u)):r.pub?' · partagée':''}</em></span><em>${newer(r)?'<span class="due">Modifiée</span>':when(r)}</em></button>`).join('')}</section>`).join('')||`<p>${f?'Aucune range ne correspond.':'Aucune range pour l’instant.'}</p>`}</div>`},
+show(){
+  const r=rng(S.id),g=S.guest,up=!g&&newer(r),got=g&&copyOf(g),m=Object.entries(r.miss||{}).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  return`<div class="felt"><div class="in" style="display:grid;gap:10px"><div class="top" style="margin-top:-12px"><button data-a="tab" data-v="${g?'pals':'lib'}">Retour</button>${g?'':'<button data-a="edit">Modifier</button>'}</div><p>${esc(r.cat)}${g||r.from?' · '+esc(de(g?g.u:r.from.u)):''}</p><h1>${esc(r.name)}</h1>${r.ask?`<p>${esc(r.ask)}</p>`:''}<div style="margin-inline:-12px">${grid(solution(r),acts(r),{})}</div><div class="read">${detail(acts(r))}</div>${g?(got?'<p>Déjà dans tes révisions.</p>':'<button class="go" data-a="take">Ajouter à mes révisions</button>')+'<button class="alt" data-a="free">M’entraîner sans noter</button>':(up?`<p>${esc(pal(r.from.u))} a modifié cette range.</p><button class="go" data-a="update">Prendre sa nouvelle version</button>`:'')+`<button class="${up?'alt':'go'}" data-a="free">M’entraîner sans noter</button>`+(r.from||solo?'':`<button class="alt" data-a="pub">${r.pub?'Ne plus partager':'Partager avec mes amis'}</button>`)}</div></div>
+  ${g?'':`<div class="in sec"><p>Prochaine révision : ${when({s:{...NEW,...r.s}})}. ${plural(r.s?.reps||0,'réponse')}, ${plural(r.s?.lapses||0,'oubli')}.</p>${m.length?`<h3>Mains les plus ratées</h3><p>${m.map(([h,n])=>esc(h)+' ('+Number(n)+')').join(', ')}</p>`:''}</div>`}`},
+edit(){
+  const f=S.f,cats=[...new Set(ranges().map(r=>r.cat))];
+  return`<div class="felt"><div class="in" style="display:grid;gap:12px"><div class="top" style="margin-top:-12px"><button data-a="back">Annuler</button><button id="undo" data-a="undo">Défaire</button></div><h1>${S.id?'Modifier la range':'Nouvelle range'}</h1><div style="margin-inline:-12px">${grid(S.sel,f.acts)}</div><div id="read" class="read"></div>${tools()}<p id="hint">${hint()}</p></div></div>
+  <div class="in sec">${f.acts.map((a,k)=>`<div class="actrow">${f.acts.length>1?`<div class="row" style="flex-wrap:nowrap;align-items:end"><label><span>${dot(k)} Action ${k+1}</span><input id="a-n-${k}" maxlength="14" value="${esc(a.n)}"></label><button class="alt" style="flex:none" data-a="rmact" data-v="${k}">Retirer</button></div>`:''}<label>${f.acts.length>1?'<small>Ses mains</small>':'Notation <small>Dessine sur la grille ou colle le texte de ton solveur : 22+, A9s+, A5s-A2s, KQo</small>'}<textarea id="a-h-${k}" spellcheck="false" autocapitalize="off">${esc(a.h)}</textarea></label></div>`).join('')}${f.acts.length<4?`<button class="alt" data-a="addact">Ajouter une action${f.acts.length<2?' (3-bet, call…)':''}</button>`:''}<p id="bad" class="err" role="status"></p>
+  <label>Nom<input id="f-name" value="${esc(f.name)}" placeholder="BB call vs BTN 2,5x"></label><label>Situation posée en question <small>Facultatif</small><input id="f-ask" value="${esc(f.ask)}" placeholder="BTN ouvre 2,5 bb, tu es en BB. Que calls-tu ?"></label><label>Groupe<input id="f-cat" list="cats" value="${esc(f.cat)}" placeholder="Défense BB"></label><datalist id="cats">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
+  ${S.id&&store[S.id].from?`<p>Cette range vient ${esc(de(store[S.id].from.u))}. Si tu la modifies, elle devient la tienne et ne suivra plus ses changements.</p>`:''}${solo?'':`<label class="tick"><input type="checkbox" id="f-pub"${f.pub?' checked':''}> Partager avec mes amis</label>`}
+  <button class="go" data-a="store">Enregistrer</button>${S.id?`<div class="row"><button class="alt" data-a="reset">Remettre à zéro</button><button class="alt err" data-a="del">Supprimer</button></div>`:''}</div>`},
+io(){return`<div class="felt"><div class="in"><div class="top" style="margin-top:-12px"><button data-a="tab" data-v="lib">Retour</button></div><h1>Importer, sauvegarder</h1></div></div><div class="in sec"><h2>Sauvegarde complète</h2><p>Tes ranges et toute ta progression.${solo?' Elles n’existent que sur cet appareil : garde une copie ailleurs, par exemple dans ton Drive.':''}</p>${solo?'<button class="go" data-a="file">Enregistrer un fichier</button>':''}<button class="${solo?'alt':'go'}" data-a="full">Copier la sauvegarde complète</button><label class="pickfile">Restaurer un fichier<input type="file" id="restore" accept=".json,.txt,application/json,text/plain"></label><p><small>Pour restaurer une sauvegarde copiée, colle-la dans le champ ci-dessous. Restaurer n’efface rien : l’app garde la version la plus avancée de chaque range.</small></p>
+  <h2>Importer du texte</h2><label>Une range par ligne <small>Groupe | Nom | Notation, avec une situation facultative à la fin. Plusieurs actions : 3-bet = QQ+, AK / Call = JJ-22</small><textarea id="bulk" rows="9" spellcheck="false" placeholder="Défense BB | 3-bet vs BTN | TT+, AJs+, A5s-A4s, AQo+ | BTN ouvre 2,5 bb. Que 3-bettes-tu ?">${esc(S.bulk)}</textarea></label><p id="bad" class="err" role="status"></p><button class="go" data-a="import">Importer</button><button class="alt" data-a="demo">Ajouter l’exemple BB vs BTN (3-bet, call)</button><button class="alt" data-a="copy">Copier mes ranges en texte</button><p><small>Cette copie sert à envoyer tes ranges à quelqu’un. Elle ne contient pas ta progression.</small></p></div>`},
+pals(){
+  const F=friends(),mine=ranges().filter(r=>!r.from),n=mine.filter(r=>r.pub).length;
+  return`<div class="felt"><div class="in" style="display:grid;gap:14px"><h1>Ranges entre amis</h1><p>Vous partagez les ranges, jamais les résultats : tes réponses, scores et dates de révision restent à toi.</p>
+  ${db&&uid?`<label>Ton pseudo, visible par tes amis<input id="nick" maxlength="20" autocomplete="off" value="${esc(nick())}" placeholder="Ton pseudo"></label><div class="row">${n<mine.length?`<button class="alt" data-a="puball">Partager mes ${mine.length} ranges</button>`:''}<claude-share hidden><button class="alt" style="width:100%">Inviter un ami</button></claude-share></div><p>${n?plural(n,'range')+' partagée'+(n>1?'s':'')+'.':'Tu ne partages encore aucune range.'} Pour en partager une seule, ouvre-la depuis Ranges.</p>`:'<p>Connecte-toi à ton compte Claude pour partager tes ranges.</p>'}</div></div>
+  <div class="in sec">${F.map(p=>{const left=p.list.filter(r=>!copyOf(r)).length;return`<section><div class="top" style="padding-bottom:10px"><h2>${esc(p.name)}</h2>${left?`<button class="alt" style="color:var(--link);padding-inline:14px" data-a="takeall" data-v="${esc(p.u)}">${left===p.list.length?'Tout ajouter':'Ajouter les '+left+' autres'}</button>`:''}</div>${p.list.map(r=>{const c=copyOf(r);return`<button class="item" data-a="open" data-v="${esc(c?c.id:r.key)}">${minis(r)}<span><b>${esc(r.name)}</b><em>${esc(r.cat)} · ${pct(count(hands(r)))}</em></span><em>${c?newer(c)?'<span class="due">Modifiée</span>':'Ajoutée':'Voir'}</em></button>`}).join('')}</section>`}).join('')||'<h2>Aucune range d’ami pour l’instant</h2><p>Invite tes amis avec le niveau Éditeur. Dès qu’ils partagent une range depuis cette page, elle apparaît ici.</p>'}</div>`},
+stats(){
+  const n=Date.now(),D=[...Array(14)].map((_,i)=>[13-i?dl(i-13):'Auj.',day(dayKey(n,i-13))]),t=D.reduce((a,[,d])=>a+d.n,0),ok=D.reduce((a,[,d])=>a+d.ok,0),st=streak();
+  const hard=ranges().filter(r=>r.last!=null&&r.last<100).sort((a,b)=>a.last-b.last).slice(0,5),mat=ranges().filter(r=>r.s.ivl>=21).length;
+  return`<div class="felt"><div class="in" style="display:grid;gap:18px"><h1>Mes progrès</h1><div class="trio"><p><b>${st}</b>jour${st>1?'s':''} d’affilée</p><p><b>${t?Math.round(ok/t*100)+' %':'–'}</b>réussite, 14 jours</p><p><b>${mat}</b>acquise${mat>1?'s':''} (21 j et plus)</p></div></div></div>
+  <div class="in sec"><h2>Réponses par jour</h2>${bars(D.map(([l,d],i)=>[(13-i)%2?'':l,d.n]))}<h2>À renforcer</h2>${hard.map(r=>`<button class="item" data-a="open" data-v="${esc(r.id)}">${minis(r)}<span><b>${esc(r.name)}</b><em>${esc(r.cat)}</em></span><b>${Number(r.last)} %</b></button>`).join('')||'<p>Rien à signaler : tes dernières réponses sont exactes, ou tu n’as pas encore commencé.</p>'}
+  <label>Nouvelles ranges par jour<select id="per">${[1,2,3,5,10,20,999].map(x=>`<option value="${x}"${x===perDay()?' selected':''}>${x===999?'Sans limite':x}</option>`).join('')}</select></label><p><small>${col?'Tes ranges et ta progression sont enregistrées dans ton compte, sur tous tes appareils.':solo?'Tes données sont enregistrées sur cet appareil seulement. '+(store.set?.bk?'Dernière sauvegarde : '+new Date(store.set.bk).toLocaleDateString('fr-FR')+'.':'Aucune sauvegarde pour l’instant.'):'Tes données sont enregistrées dans ce navigateur seulement.'}</small></p></div>`}
+};
+const dl=i=>{const d=new Date(dayStart(Date.now(),i));return d.toLocaleDateString('fr-FR',{weekday:'short'}).replace('.','')};
+const bars=L=>{const m=Math.max(1,...L.map(x=>x[1]));return`<div class="bars">${L.map(([l,n])=>`<div>${n||''}<u style="height:${n/m*80}px"></u>${l||'&nbsp;'}</div>`).join('')}</div>`};
+function draw(top){
+  app.innerHTML=V[S.view]();sure=null;
+  const full=S.view==='quiz';app.classList.toggle('full',full);nav.hidden=full;
+  const cur={show:S.guest?'pals':'lib',edit:'lib',io:'lib'}[S.view]||S.view;
+  nav.innerHTML='<div class="in">'+[['home','Réviser'],['lib','Ranges'],...(solo?[]:[['pals','Amis']]),['stats','Progrès']].map(([v,t])=>`<button data-a="tab" data-v="${v}"${v===cur?' aria-current="page"':''}>${t}</button>`).join('')+'</div>';
+  if(S.sel&&!S.res)read(S.sel);if(top)scrollTo(0,0);
+}
+const to=(view,x={})=>{S={mode:S.mode,view,...x};undo=[];$('#toast').textContent='';draw(true)};
+const ask=(id,free)=>to('quiz',{id,guest:S.guest?.key===id?S.guest:undefined,sel:{},act:0,free:!!free});
+const next=()=>{const c=q().all;c.length?ask((c.find(r=>r.id!==S.id)&&c[0].id===S.id&&c[0].s.due>Date.now()?c.find(r=>r.id!==S.id):c[0]).id):to('home')};
+// Deux touches pour les actions irréversibles
+const twice=(b,k,m)=>{if(sure===k)return true;sure=k;b.textContent=m;return false};
+const A={
+  tab:v=>to(v),go:next,rand(){const L=ranges();ask(L[Math.random()*L.length|0].id,true)},
+  pack(){PACK.forEach(([p,h])=>add('Open 6-max 100 bb','Open '+p,'Tout le monde passe jusqu’à toi en '+p+'. Quelles mains ouvres-tu ?',[{n:'',h:parse(h).set}]));A.demo(true);to('home')},
+  demo(quiet){add(DEMO[0],DEMO[1],DEMO[2],parseActs(DEMO[3]).acts);if(quiet!==true){to('lib');toast('Exemple ajouté')}},
+  new:()=>to('edit',{sel:{},act:0,f:{name:'',ask:'',cat:'',pub:!!store.set?.pub,acts:[{n:'',h:''}]}}),
+  act(v){S.act=+v;document.querySelectorAll('[data-a=act]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));read(S.sel)},
+  see(v){S.sol=!!v;draw()},
+  addact(){const L=S.f.acts;if(L.length===1&&!L[0].n)L[0].n=NAMES[0];L.push({n:NAMES.find(n=>!L.some(a=>a.n===n))||'Action '+(L.length+1),h:''});S.act=L.length-1;undo=[];draw(true);toast('Peins maintenant les mains de cette action')},
+  rmact(v,b){if(S.f.acts[v].h&&!twice(b,'x'+v,'Retirer ses mains ?'))return;S.f.acts.splice(+v,1);S.sel=fromText();S.act=0;undo=[];draw()},
+  edit(){const r=store[S.id];to('edit',{id:S.id,sel:solution(r),act:0,f:{name:r.name,ask:r.ask,cat:r.cat,pub:!!r.pub,acts:acts(r).map(a=>({n:a.n,h:notation(a.h)}))}})},
+  open:v=>{const g=guest(v);if(g||store[v])to('show',{id:v,guest:g})},free:()=>ask(S.id,true),again:()=>ask(S.id,true),back:()=>S.id?to('show',{id:S.id}):to('lib'),
+  quit:()=>S.free?to('show',{id:S.id,guest:S.guest}):to('home'),io:()=>to('io'),
+  take(){const g=S.guest;take(g);to('show',{id:copyOf(g).id});toast('Ajoutée à tes révisions')},
+  takeall(v){const L=friends().find(p=>p.u===v)?.list.filter(r=>!copyOf(r))||[];L.forEach(take);draw();toast(plural(L.length,'range')+' ajoutée'+(L.length>1?'s':'')+' à tes révisions')},
+  update(){const r=store[S.id],t=newer(r);if(t)put(S.id,{...r,cat:t.cat,name:t.name,ask:t.ask,h:t.h,acts:t.acts});draw(true);toast('Range à jour, ta progression est gardée')},
+  pub(){const r=store[S.id];put(S.id,{...r,pub:!r.pub});draw();toast(r.pub?'Range retirée du partage':'Range partagée');publish()},
+  puball(){ranges().filter(r=>!r.from&&!r.pub).forEach(r=>put(r.id,{...store[r.id],pub:true}));draw();toast('Ranges partagées');publish()},
+  mode(v){S.mode=v||(S.mode==='b'?'m':'b');if($('#swapmode'))$('#swapmode').textContent=modeName();document.querySelectorAll('[data-a=mode][aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));$('#hint').textContent=hint()},
+  undo(){if(undo.length)setSel(undo.pop(),true)},clear(){if(owned(S.sel).length)setSel({})},
+  check(_,b){if(!owned(S.sel).length&&!twice(b,'e','Range vide ?'))return;S.res=check(S.sel,solution(rng(S.id)));draw(true);$('#verdict').focus({preventScroll:true})},
+  grade(v){
+    const g=+v,r=store[S.id],now=Date.now(),miss={...r.miss},k=dayKey(now),d=day(k),fresh=(r.s?.st||'new')==='new';
+    [...S.res.miss,...S.res.extra,...S.res.swap].forEach(h=>miss[h]=(miss[h]||0)+1);
+    put(S.id,{...r,s:schedule(r.s||NEW,g,now),miss,last:S.res.score});
+    put('d-'+k,{k:'day',n:d.n+1,ok:d.ok+(g>1),nw:d.nw+fresh});next();
+  },
+  store(){
+    const shown=JSON.stringify(myCard().ranges),f=S.f,L=f.acts,bad=L.flatMap(a=>parse(a.h).bad),say=m=>{$('#bad').textContent=m;$('#bad').scrollIntoView({block:'center'})};
+    if(bad.length)return say('Notation non reconnue : '+bad.join(', '));
+    const A2=L.map((a,k)=>({n:L.length>1?a.n.trim():'',h:owned(S.sel,k)})),empty=A2.findIndex(a=>!a.h.length);
+    if(empty>=0)return say(L.length>1?'« '+(A2[empty].n||'Action '+(empty+1))+' » n’a aucune main : peins-la ou retire-la.':'La range est vide.');
+    if(L.length>1&&(A2.some(a=>!a.n)||new Set(A2.map(a=>a.n.toLowerCase())).size<L.length))return say('Donne un nom différent à chaque action.');
+    if(!f.name.trim()){toast('Donne un nom à cette range');return $('#f-name').focus()}
+    const c=f.cat.trim()||'Sans groupe';
+    if(S.id){const id=S.id;put(id,{...store[id],from:null,pub:f.pub,name:f.name.trim(),ask:f.ask.trim(),cat:c,...pack(A2)});to('show',{id})}else{add(c,f.name.trim(),f.ask.trim(),A2,{pub:f.pub});if(!!store.set?.pub!==f.pub)put('set',{...store.set,k:'set',pub:f.pub});to('lib')}
+    toast('Range enregistrée');if(db&&uid&&JSON.stringify(myCard().ranges)!==shown)publish();
+  },
+  reset(_,b){if(twice(b,'r','Effacer sa progression ?')){const id=S.id;put(id,{...store[id],s:{...NEW},miss:{},last:null});to('show',{id});toast('Progression remise à zéro')}},
+  del(_,b){if(twice(b,'d','Confirmer la suppression')){const id=S.id,p=store[id].pub;to('lib');del(id);draw();toast('Range supprimée');if(p)publish()}},
+  async full(){const t=backup();try{await navigator.clipboard.writeText(t);saved();toast('Sauvegarde copiée, progression comprise')}catch{S.bulk=t;$('#bulk').value=t;$('#bulk').select();toast('Copie le texte sélectionné')}},
+  file(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([backup()],{type:'application/json'}));a.download='ranges-'+dayKey(Date.now())+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);saved();toast('Sauvegarde enregistrée dans tes téléchargements')},
+  import(){
+    if($('#bulk').value.trim().startsWith('{'))return restored(restore($('#bulk').value));
+    const bad=[],L=[];
+    $('#bulk').value.split('\n').forEach((l,i)=>{if(!l.trim())return;const[c,n,h,a]=l.split('|').map(x=>x.trim()),p=parseActs(h||'');!n||p.bad.length?bad.push('ligne '+(i+1)+(p.bad.length?' ('+p.bad.join(', ')+')':'')):L.push([c||'Sans groupe',n,a||'',p.acts])});
+    if(bad.length||!L.length)return $('#bad').textContent=bad.length?'Rien importé. À corriger : '+bad.join(' ; '):'Colle au moins une ligne.';
+    L.forEach(x=>add(...x));to('lib');toast(plural(L.length,'range')+' importée'+(L.length>1?'s':''));
+  },
+  async copy(){
+    const t=ranges().sort((a,b)=>a.t-b.t).map(r=>[r.cat,r.name,r.acts?.length?acts(r).map(a=>a.n.replace(/[/=]/g,' ')+' = '+notation(a.h)).join(' / '):notation(hands(r)),r.ask].map(x=>String(x||'').replace(/[|\n]/g,' ')).join(' | ')).join('\n');
+    try{await navigator.clipboard.writeText(t);toast('Copié')}catch{$('#bulk').value=t;$('#bulk').select();toast('Copie le texte sélectionné')}
+  }
+};
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a]');if(b&&ready)return A[b.dataset.a](b.dataset.v,b);
+  const c=e.target.closest('.g:not(.ro) button');if(c&&e.detail===0){ // clavier et lecteur d'écran
+    if(S.mode==='b')setSel(tapBottom(S.sel,c.dataset.h,S.act));else{const s={...S.sel},h=c.dataset.h;if(s[h]===S.act)delete s[h];else s[h]=S.act;setSel(s)}}
+});
+app.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='find'){S.find=t.value;const p=t.selectionStart;draw();$('#find').focus();$('#find').setSelectionRange(p,p)}
+  else if(t.id==='bulk')S.bulk=t.value;
+  else if(t.id==='per')put('set',{...store.set,k:'set',perDay:+t.value});
+  else if(t.id.startsWith('f-'))S.f[t.id.slice(2)]=t.type==='checkbox'?t.checked:t.value;
+  else if(t.id.startsWith('a-')){
+    const[,w,k]=t.id.split('-');S.f.acts[k][w]=t.value;
+    if(w==='n'){const b=document.querySelector(`[data-a=act][data-v="${k}"]`);if(b)b.textContent=t.value||'Action '+(+k+1);return}
+    if(S.act!==+k)A.act(k);
+    S.sel=fromText(+k);undo=[];paint(S.sel);const bad=parse(t.value).bad;$('#bad').textContent=bad.length?'Non reconnu : '+bad.join(', '):'';
+  }
+});
+// Texte → sélection. Si une main est dans deux actions, celle qu'on est en train d'écrire l'emporte.
+const fromText=last=>{const L=S.f.acts.map(a=>parse(a.h).set),s=toSel(L);if(last!==undefined)L[last].forEach(h=>s[h]=last);return s};
+// Une fois la saisie finie, les autres champs reflètent la grille
+app.addEventListener('change',async e=>{if(e.target.id==='restore'){const f=e.target.files[0];if(f)restored(restore(await f.text()));return}if(e.target.id==='nick'){put('set',{...store.set,k:'set',nick:e.target.value.trim()});if(myCard().ranges.length)publish();toast('Pseudo enregistré')}if(/^a-h-/.test(e.target.id))S.f.acts.forEach((a,k)=>{if(parse(a.h).bad.length)return;a.h=notation(owned(S.sel,k));$('#a-h-'+k).value=a.h})});
+// État gardé par une version antérieure de la page (une seule action)
+const upgrade=()=>{if(!Array.isArray(S.sel))return;S.sel=toSel([S.sel]);S.act=0;if(S.f&&!S.f.acts)S.f.acts=[{n:'',h:S.f.h||''}];if(S.res)delete S.res};
+const boot=d=>{if(d?.S&&V[d.S.view]){S=d.S;upgrade()}connect()};
+window.claude?.hot?.snapshot?.(()=>({S}));
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+if(solo&&'serviceWorker'in navigator&&document.querySelector('link[rel=manifest]')){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.storage?.persist?.().catch(()=>{})}
+}
