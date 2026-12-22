@@ -132,7 +132,7 @@ function guessRoles({pal,share}){
   }
   // Rouges d'abord (relances), puis verts (calls), puis le reste
   const kind=g=>g.g?3:g.h<75||g.h>340?0:g.h>=105&&g.h<200?1:2;
-  G.sort((a,b)=>kind(a)-kind(b)||b.c-a.c);
+  G.sort((a,b)=>kind(a)-kind(b)||(a.l<.45)-(b.l<.45)||b.c-a.c); // rouge sombre = all-in, après les raises
   const roles=pal.map(()=>-1),order=nested(G.map(g=>HANDS.filter(h=>g.m.includes(at(h)))));
   if(order)G=order.map(i=>G[i]);
   const names=order?positions(G.length):[];

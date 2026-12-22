@@ -24,5 +24,5 @@ await p.fill('#bulk','G | Bon | 3-bet = QQ+ / Call = JJ-22 | Que faire ?');await
 // 4 actions, 360 px
 await tap('text=Bon');await tap('text=Modifier');await tap('[data-a=addact]');await h('A9s');await tap('[data-a=addact]');await h('K9s');await tap('text=Enregistrer');A.equal((await stored('Bon')).acts.length,4);
 await p.setViewportSize({width:360,height:640});await tap('text=M’entraîner sans noter');await shot(6);A(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-await tap('text=Quitter');await tap('text=Modifier');for(const x of [3,2,1]){await tap(`[data-a=rmact][data-v="${x}"]`);await tap(`[data-a=rmact][data-v="${x}"]`)}await tap('text=Enregistrer');r=await stored('Bon');A.equal(r.acts,null);A.equal(r.h,'AA KK QQ');
+await tap('text=Quitter');await tap('text=Modifier');for(const x of [3,2,1]){await tap(`[data-a=rmact][data-v="${x}"]`);await tap(`[data-a=rmact][data-v="${x}"]`)}await tap('text=Enregistrer');r=await stored('Bon');A.deepEqual(r.acts.map(a=>a.n),['3-bet']);A.equal(r.h,'AA KK QQ');
 console.log('multi OK',errs);await b.close()})().catch(e=>{console.error(e);process.exit(1)})

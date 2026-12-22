@@ -6,7 +6,7 @@ await p.fill('#bulk','Opens | 75 bb | LJ = 44+, A2s+, K8s+, Q9s+, J9s+, T8s+, 98
 const before=await p.evaluate(()=>localStorage['ranges-v1']);
 await t('nav >> text=Librairie');A.equal(await n('.chips button'),2);A.equal(await n('.share'),4);A.match(await p.textContent('.share >> nth=3'),/BU5\d,\d %/);await p.screenshot({path:O+'/o0.png'});
 await t('.g [data-h="K7s"]');A.match(await p.textContent('.read'),/K7s : ouverte à partir de HJ \(HJ, CO, BU\)/);await t('.g [data-h="72o"]');A.match(await p.textContent('.read'),/fold à toutes/);await t('.g [data-h="K2s"]');A.match(await p.textContent('.read'),/seulement en BU/);await t('.g [data-h="AA"]');A.match(await p.textContent('.read'),/toutes les positions/);
-await t('.pick >> text=HJ');A.equal(await n('.g .a2'),0);A.equal(await n('.g .a1'),13);A(await n('.g .a0')>40);A.match(await p.textContent('.sec'),/HJ ouvre 25,9 %.*33\+, A2s\+, K6s\+.*En plus de LJ/s);await p.screenshot({path:O+'/o1.png'});
+await t('.pick >> text=HJ');A.equal(await n('.g .t8'),await n('.g .on'));A(await n('.g .t8')>50);A.match(await p.textContent('.sec'),/HJ ouvre 25,9 %.*33\+, A2s\+, K6s\+.*En plus de LJ/s);await p.screenshot({path:O+'/o1.png'});
 await t('nav >> text=Progrès');await t('nav >> text=Librairie');A.match(await p.textContent('.sec'),/HJ ouvre/); // choix gardé
 await t('.chips button >> nth=1');A.equal(await n('.g .on'),13);A.equal(await n('#app h1 b, .chips b'),0);A.equal(await p.evaluate(()=>localStorage['ranges-v1']),before); // rien n'est noté
 await t('text=M’entraîner sans noter');A.match(await p.textContent('.quiz'),/Commence par LJ/);await t('text=Quitter');await t('nav >> text=Librairie');

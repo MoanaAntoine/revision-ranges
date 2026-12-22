@@ -9,7 +9,7 @@ A.deepEqual(await p.locator('.pick button').allTextContents(),['Toutes','100 bb'
 A.match(await c('AA'),/a0/);A.match(await c('K5o'),/band/);A.match(await c('54s'),/band/);A(!/band|a0/.test(await c('72o')));A.match(await txt('.sec'),/sans profondeur dans leur nom/);
 await p.screenshot({path:O+'/l0.png'});await p.locator('.g').screenshot({path:O+'/l2.png'});
 await t('.g [data-h="K7o"]');A.match(await txt('.read'),/K7o : ouverte à 40 et 20 bb, fold à 100 bb\./);await t('.g [data-h="AA"]');A.match(await txt('.read'),/ouverte à toutes/);await t('.g [data-h="72o"]');A.match(await txt('.read'),/fold à toutes/);
-await t('.pick >> text=20 bb');A.equal(await n('.g .band'),0);A.match(await c('K5o'),/a3/);A(!/ on/.test(await c('54s')));A.match(await txt('.sec'),/BU ouvre .* à 20 bb.*En plus de 40 bb :.*K6o-K5o.*En moins :.*K7s-K3s/s);await p.screenshot({path:O+'/l1.png'});
+await t('.pick >> text=20 bb');A.equal(await n('.g .band'),0);A.match(await c("K5o"),/ t8/);A(!/ on/.test(await c('54s')));A.match(await txt('.sec'),/BU ouvre .* à 20 bb.*En plus de 40 bb :.*K6o-K5o.*En moins :.*K7s-K3s/s);await p.screenshot({path:O+'/l1.png'});
 await t('text=Toutes les positions à 20 bb');A.equal(await txt('.chips [aria-pressed=true]'),'20 bb');A.equal(await txt('.pick [aria-pressed=true]'),'BU');
 await t('text=Autres ranges');A.deepEqual((await p.locator('#more-id option').allTextContents()).sort(),['BB vs BTN','Open SB 100 bb']);A.equal(await p.$eval('#more-id',e=>getComputedStyle(e).color),'rgb(18, 24, 38)');await p.selectOption('#more-id',{label:'BB vs BTN'});await t('.g [data-h="99"]');A.match(await txt('.read'),/99 : Call/);await p.screenshot({path:O+'/l3.png'});
 A.equal(await p.evaluate(()=>localStorage['ranges-v1']),before);

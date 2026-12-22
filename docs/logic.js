@@ -98,19 +98,41 @@ function openPos(r){
   const bare=r.name.replace(/\d+(?:[.,]\d+)?(?:\s*[-–à]\s*\d+)?\s*(?:bb|blindes?)(?![a-z])/gi,''),P=[...new Set([...bare.matchAll(re)].map(m=>posName(m[0])))];
   return P.length===1&&(/(?<![a-z])(opens?|rfi|ouvertures?)(?![a-z])/i.test(T)||!bare.replace(re,'').trim())?P[0]:'';
 }
+// Nature d'une action d'après son nom
+const kindOf=n=>/all.?in|shove|push|jam|tapis/i.test(n)?'All-in':/call|limp|check|flat|suivi|complete/i.test(n)?'Call':/raise|relance|open|bet|iso|squeeze/i.test(n)?'Raise':'';
+// Couleur de chaque action : raise rouge (8), call vert (9), all-in jaune (10), sinon une couleur libre.
+// title sert quand l'action unique n'a pas de nom ; une deuxième relance (4-bet) prend une autre couleur
+function tints(names,title,open){
+  const FIX={Raise:8,Call:9,'All-in':10},free=[0,2,3,5,6,4,7,1],used=new Set();
+  return names.map(n=>{
+    let c=FIX[kindOf(n)];if(!n&&names.length===1)c=open?8:FIX[kindOf(title||'')];
+    if(c===undefined||used.has(c))c=free.find(x=>!used.has(x));used.add(c);return c;
+  });
+}
+// Mains d'une position par nature d'action, dans l'ordre Raise, Call, All-in
+const byKind=A=>{const M=new Map();A.forEach(a=>{const k=kindOf(a.n)||a.n||'Raise';M.set(k,[...(M.get(k)||[]),...a.h])});
+  const o=['Raise','Call','All-in'];return[...M].map(([n,h])=>({n,h:HANDS.filter(x=>h.includes(x))})).filter(a=>a.h.length).sort((a,b)=>(o.indexOf(a.n)+9)%9-(o.indexOf(b.n)+9)%9)};
+const jam=p=>p.acts.find(a=>a.n==='All-in')?.h||[];
+// Étape d'un exercice qui part de la range précédente : seules comptent les mains qui changent
+function checkMove(sel,sol,from){
+  const H=HANDS.filter(h=>sel[h]!==from[h]||sol[h]!==from[h]),pick=s=>Object.fromEntries(H.filter(h=>s[h]!==undefined).map(h=>[h,s[h]])),c=check(pick(sel),pick(sol));
+  // Main à retirer, bien retirée : elle compte comme juste
+  const gone=H.filter(h=>sel[h]===undefined&&sol[h]===undefined);if(gone.length){c.ok.push(...gone);if(!c.exact){const ok=count(c.ok);c.score=Math.min(99,Math.round(ok/(ok+count(c.extra)+count(c.miss)+count(c.swap))*100))}}
+  return c;
+}
 // rs : [{id,name,cat,ask,t,seq,acts:[{n,h}]}] → une entrée par profondeur, la plus profonde d'abord
 function openBook(rs){
   // Profondeurs où LJ ou UTG+1 existe déjà : là, UTG reste une vraie position UTG
   const E=new Map(),deep=new Set(rs.filter(r=>(r.seq?r.acts.map(a=>posName(a.n)):[openPos(r)]).some(n=>/^(LJ|UTG\+[12])$/.test(n))).map(depthOf));
   for(const r of[...rs].sort((a,b)=>b.t-a.t)){
-    let P;if(r.seq){const u=[],N=sixMax(r.acts.map(a=>a.n));P=r.acts.map((a,i)=>{u.push(...a.h);return{n:posName(N[i]),h:[...u]}})}
-    else{let n=openPos(r);if(!n)continue;if(n==='UTG'&&!deep.has(depthOf(r)))n='LJ';P=[{n,h:r.acts.flatMap(a=>a.h)}]}
+    let P;if(r.seq){const u=[],N=sixMax(r.acts.map(a=>a.n));P=r.acts.map((a,i)=>{u.push(...a.h);return{n:posName(N[i]),h:[...u],acts:byKind([{n:'',h:[...u]}])}})}
+    else{let n=openPos(r);if(!n)continue;if(n==='UTG'&&!deep.has(depthOf(r)))n='LJ';P=[{n,h:r.acts.flatMap(a=>a.h),acts:byKind(r.acts)}]}
     P=P.filter(p=>p.n!=='SB'&&p.n!=='BB');if(!P.length)continue;
     const d=depthOf(r),key=d?'d'+d:r.seq?'r'+r.id:'?',e=E.get(key)||{key,d,label:d?d+' bb':r.seq?r.name:'Sans profondeur',pos:[],src:[],clash:[]};E.set(key,e);
     let last=-1,used=false;
     P.forEach((p,i)=>{
       const f=POS.indexOf(p.n),at=last=f>=0?f:p.n.toUpperCase()==='MP'?3.5:last+.01*(i+1),q=e.pos.find(x=>x.n===p.n),h=HANDS.filter(x=>p.h.includes(x));
-      if(!q){e.pos.push({n:p.n,at,h});used=true}else if(q.h.join()!==h.join()&&!e.clash.includes(p.n))e.clash.push(p.n);
+      if(!q){e.pos.push({n:p.n,at,h,acts:p.acts});used=true}else if((q.h.join()!==h.join()||jam(q).join()!==jam(p).join())&&!e.clash.includes(p.n))e.clash.push(p.n);
     });
     if(used)e.src.push({id:r.id,name:r.name,seq:r.seq});
   }

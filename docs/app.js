@@ -3,7 +3,7 @@ const $=s=>document.querySelector(s),app=$('#app'),nav=$('#nav');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 const PACK=[['UTG','55+, A2s+, K9s+, QTs+, JTs, T9s, 98s, ATo+, KJo+'],['HJ','44+, A2s+, K7s+, Q9s+, J9s+, T9s, 98s, 87s, 76s, ATo+, KTo+, QJo'],['CO','22+, A2s+, K4s+, Q8s+, J8s+, T8s+, 97s+, 87s, 76s, 65s, A8o+, KTo+, QTo+, JTo'],['BTN','22+, A2s+, K2s+, Q3s+, J5s+, T6s+, 96s+, 85s+, 75s+, 64s+, 54s, A3o+, K8o+, Q9o+, J9o+, T9o'],['SB','22+, A2s+, K3s+, Q5s+, J7s+, T7s+, 97s+, 86s+, 75s+, 65s, 54s, A5o+, K9o+, QTo+, JTo']];
 const DEMO=['Défense BB','BB vs open BTN','BTN ouvre à 2,5 bb, SB passe. Que fais-tu en BB ?','3-bet = TT+, ATs+, A5s-A4s, KJs+, QJs, AJo+, KQo / Call = 99-22, A9s-A6s, A3s-A2s, KTs-K2s, QTs-Q4s, J7s+, T7s+, 96s+, 86s+, 75s+, 64s+, 53s+, 43s, ATo-A3o, KJo-K9o, Q9o+, J9o+, T9o, 98o'];
-const COL=['#2f6fe4','#14805a','#7a45c9','#a34f0a','#a3387f','#0f7488','#4b5a75','#6b6a00'],NAMES=['3-bet','Call','4-bet','All-in'];
+const COL=['#2f6fe4','#14805a','#7a45c9','#a34f0a','#a3387f','#0f7488','#4b5a75','#6b6a00','#c81f33','#15803d','#ffd21f'],MISS='#5fd4ff',XTRA='#121826',NAMES=['3-bet','Call','4-bet','All-in'];
 const GR=['','À revoir','Difficile','Bien','Facile'];
 
 /* ---------- Stockage : base privée du compte, sinon ce navigateur ---------- */
@@ -65,8 +65,12 @@ const hands=r=>r.h?r.h.split(' '):[];
 // Les ranges d'avant le multi-actions n'ont que h : une seule action sans nom. h reste toujours l'union.
 const acts=r=>r.acts?.length?(r.seq?sixMax(r.acts.map(a=>a.n)):r.acts.map(a=>a.n)).map((n,i)=>({n,h:hands(r.acts[i])})):[{n:'',h:hands(r)}];
 const solution=r=>toSel(acts(r).map(a=>a.h));
-const pack=A=>{const L=A.map(a=>({n:a.n,h:HANDS.filter(h=>new Set(a.h).has(h)).join(' ')})),u=new Set(A.flatMap(a=>[...a.h]));return{h:HANDS.filter(h=>u.has(h)).join(' '),acts:L.length>1?L:null}};
-const dot=k=>`<i class="dot" style="background:${COL[k]}"></i>`;
+const pack=A=>{const L=A.map(a=>({n:a.n||'',h:HANDS.filter(h=>new Set(a.h).has(h)).join(' ')})),u=new Set(A.flatMap(a=>[...a.h]));return{h:HANDS.filter(h=>u.has(h)).join(' '),acts:L.length>1||L[0]?.n?L:null}};
+// TN : couleur de chaque action de la grille affichée ; vide = une couleur par position
+let TN=[];
+const tintOf=r=>{if(r.seq)return[];const A=r.acts?.length?r.acts:[{n:''}];return tints(A.map(a=>a.n||''),r.name,!!openPos({name:r.name||'',cat:r.cat||'',acts:A}))};
+const tone=k=>COL[TN[k]??k],press=k=>`--c:${tone(k)}${TN[k]===10?';--t:#121826':''}`;
+const dot=k=>`<i class="dot" style="background:${tone(k)}"></i>`;
 // Part de mains jouées par la position k : ses mains et celles des positions d'avant
 const upto=(A,k)=>pct(A.slice(0,k+1).reduce((n,a)=>n+count(a.h),0));
 const detail=(A,seq)=>seq?A.map((a,k)=>`<span class="act">${dot(k)}<span><b>${esc(a.n)}</b> ${upto(A,k)} · ${k?'ajoute ':''}${notation(a.h)}</span></span>`).join(''):A.length<2?`${pct(count(A[0].h))} · ${notation(A[0].h)}`:A.map((a,k)=>`<span class="act">${dot(k)}<span><b>${esc(a.n)}</b> ${pct(count(a.h))} · ${notation(a.h)}</span></span>`).join('');
@@ -183,7 +187,7 @@ async function reopen(x,f){
   toast('Lecture de l’image…');const from=S;await new Promise(r=>setTimeout(r,60));const g=await scan(x.file);if(S!==from)return;if(typeof g==='string')return toast(g);
   IMG=g;if(x.box)IMG.box={...x.box};readBox();if(x.roles?.length===IMG.roles.length)IMG.roles=[...x.roles];IMG.q=x;IMG.auto=x.auto;IMG.f=f;showImage();
 }
-const sums=st=>st.f.acts.map((a,k)=>({n:st.f.acts.length>1?a.n.trim():'',h:owned(st.sel,k)}));
+const sums=st=>st.f.acts.map((a,k)=>({n:a.n.trim(),h:owned(st.sel,k)}));
 const twin=(x,i)=>{
   const key=st=>JSON.stringify([sums(st),!!st.f.seq]),n=x.st.f.name.trim().toLowerCase(),me=key(x.st);if(!n)return'';
   const L=[...batch.slice(0,i).filter(y=>y.st).map(y=>[y.st.f.name,key(y.st)]),...ranges().map(r=>[r.name,JSON.stringify([acts(r),!!r.seq])])].filter(([m])=>m.trim().toLowerCase()===n);
@@ -202,7 +206,7 @@ function prefill(){
   if(!used.length)return null;
   const{sel,doubt}=toRange(IMG.R,map),b=IMG.box,cut=document.createElement('canvas');
   cut.width=560;cut.height=Math.max(1,Math.round(560*b.h/b.w));cut.getContext('2d').drawImage(IMG.c,b.x,b.y,b.w,b.h,0,0,cut.width,cut.height);
-  const A=used.map(k=>({n:used.length>1?IMG.names[k]||(IMG.seq?'Position ':'Action ')+(k+1):'',h:''}));A.forEach((a,k)=>a.h=notation(owned(sel,k)));
+  const A=used.map(k=>({n:used.length>1?IMG.names[k]||(IMG.seq?'Position ':'Action ')+(k+1):kindOf(IMG.names[k]||'')==='All-in'?'All-in':'',h:''}));A.forEach((a,k)=>a.h=notation(owned(sel,k)));
   const f={...(IMG.f||{name:'',ask:'',cat:'',pub:!!store.set?.pub})},seq=IMG.seq&&A.length>1;
   // Position et profondeur lues dans le bandeau : proposées tant que l'utilisateur n'a rien écrit lui-même
   let R={pos:'',bb:0,acts:[]};try{R=readBanner(IMG.full,b)}catch{}
@@ -229,15 +233,15 @@ document.addEventListener('paste',e=>{const f=[...e.clipboardData?.files||[]].fi
 
 /* ---------- Grille ---------- */
 const label=(A,k)=>k===undefined?'fold':A[k]?.n||'sélectionnée';
-const cls=(h,k)=>(h[2]||'p')+(k===undefined?'':' on a'+k)+(S.view==='edit'&&S.chk?.includes(h)?' chk':'');
+const cls=(h,k)=>(h[2]||'p')+(k===undefined?'':' on a'+k+(TN[k]===undefined?'':' t'+TN[k]))+(S.view==='edit'&&S.chk?.includes(h)?' chk':'');
 const grid=(sel,A,res,sol)=>{
   const why={};['extra','miss','swap'].forEach(x=>res?.[x]?.forEach(h=>why[h]=x));
   return`<div class="g${res?' ro':''}" role="group" aria-label="Grille des 169 mains">${HANDS.map((h,i)=>{
-    const k=sel[h],w=why[h],sty=w==='swap'?` style="background:linear-gradient(135deg,${COL[k]} 50%,${COL[sol[h]]} 50%)"`:'';
+    const k=sel[h],w=why[h],sty=w==='swap'?` style="background:linear-gradient(135deg,${tone(k)} 50%,${tone(sol[h])} 50%)"`:w==='miss'&&A.length>1?` style="background:linear-gradient(${MISS} 74%,${tone(sol[h])} 74%)"`:'';
     const txt=w==='extra'?'en trop':w==='miss'?'oubliée, '+label(A,sol[h]):w==='swap'?label(A,k)+' au lieu de '+label(A,sol[h]):label(A,k);
     return`<button data-h="${h}" tabindex="${i?-1:0}" class="${w?(h[2]||'p')+' '+w:cls(h,k)}"${sty} aria-label="${h} ${esc(txt)}">${h}</button>`}).join('')}</div>`};
-const mini=L=>`<svg viewBox="0 0 13 13" aria-hidden="true">${L.map((l,k)=>{const s=new Set(l);return`<path fill="${COL[k]}" d="${HANDS.map((x,i)=>s.has(x)?`M${i%13} ${i/13|0}h1v1h-1z`:'').join('')}"/>`}).join('')}</svg>`;
-const minis=r=>mini(acts(r).map(a=>a.h));
+const mini=(L,T=[])=>`<svg viewBox="0 0 13 13" aria-hidden="true">${L.map((l,k)=>{const s=new Set(l);return`<path fill="${COL[T[k]??k]}" d="${HANDS.map((x,i)=>s.has(x)?`M${i%13} ${i/13|0}h1v1h-1z`:'').join('')}"/>`}).join('')}</svg>`;
+const minis=r=>mini(acts(r).map(a=>a.h),tintOf(r));
 const chkText=()=>S.chk?.length?'À vérifier, couleurs mélangées dans la case : '+S.chk.join(', ')+'.':'';
 const isSeq=()=>!!(S.view==='edit'?S.f.seq:rng(S.id)?.seq);
 const curActs=()=>S.view==='edit'?S.f.acts:acts(rng(S.id));
@@ -258,6 +262,8 @@ const trial=(h,first)=>{
   else if(h){if(first)drag.val=drag.now[h]!==S.act;if(drag.val)drag.now[h]=S.act;else if(drag.now[h]===S.act)delete drag.now[h]}
   paint(drag.now,h);
 };
+// Renommer une action peut changer sa couleur
+app.addEventListener('change',e=>{if(/^a-n-|^f-name$/.test(e.target.id)&&S.view==='edit'){TN=tintOf(S.f);paint(S.sel);const p=$('.pick');if(p&&S.f.acts.length>1)p.outerHTML=tools()}});
 app.addEventListener('change',e=>{if(e.target.id==='more-id'){book.r=e.target.value;book.h='';draw()}});
 app.addEventListener('pointerdown',e=>{const b=e.target.closest('.g:not(.ro) button');if(!b||drag||e.button)return;drag={id:e.pointerId,now:{...S.sel},h:b.dataset.h};trial(drag.h,true)});
 addEventListener('pointermove',e=>{if(drag?.id!==e.pointerId)return;const h=cell(e);if(h!==drag.h){drag.h=h;trial(h)}});
@@ -269,7 +275,7 @@ app.addEventListener('keydown',e=>{
 });
 const modeName=()=>S.mode==='b'?'Par bottom':'Par main';
 const tools=()=>{const A=curActs();return A.length<2?`<div class="seg"><button data-a="mode" data-v="b" aria-pressed="${S.mode==='b'}">Par bottom</button><button data-a="mode" data-v="m" aria-pressed="${S.mode==='m'}">Main par main</button></div>`
-  :`<div class="pick"><div class="seg${A.length>4?' many':''}">${A.map((a,k)=>`<button data-a="act" data-v="${k}" style="--c:${COL[k]}" aria-pressed="${k===S.act}"${S.step!==undefined&&k!==S.act?' disabled':''}>${esc(a.n)||'Action '+(k+1)}</button>`).join('')}</div><button class="alt" id="swapmode" data-a="mode" aria-label="Changer le mode de saisie">${modeName()}</button></div>`};
+  :`<div class="pick"><div class="seg${A.length>4?' many':''}">${A.map((a,k)=>`<button data-a="act" data-v="${k}" style="${press(k)}" aria-pressed="${k===S.act}"${S.step!==undefined&&k!==S.act?' disabled':''}>${esc(a.n)||'Action '+(k+1)}</button>`).join('')}</div><button class="alt" id="swapmode" data-a="mode" aria-label="Changer le mode de saisie">${modeName()}</button></div>`};
 const hint=()=>(S.mode==='b'?'Touche la main la plus faible : tout se remplit au-dessus. Retouche-la pour effacer.':'Touche ou glisse pour ajouter ou retirer des mains une à une.')+(S.step!==undefined?(S.step?' Les positions précédentes sont déjà posées.':''):isSeq()?' Choisis la position, puis peins seulement les mains qu’elle ajoute aux précédentes.':curActs().length>1?' Choisis l’action avant de peindre ; une main non peinte est un fold.':'');
 
 /* ---------- Écrans ---------- */
@@ -285,30 +291,37 @@ const chips=(L,on,a,name)=>`<div class="chips" role="group" aria-label="${name}"
 const list=L=>L.length<2?L.join(''):L.slice(0,-1).join(', ')+' et '+L.at(-1);
 // Une position, toutes les profondeurs. Rien n'oblige ces ranges à s'emboîter : une main qui varie
 // garde une case claire, avec une bande où chaque profondeur a toujours la même place
+// Repères all-in des tables combinées, et détail raise / all-in d'une position
+const markJam=(g,J)=>g.replace(/data-h="(\w+)" (data-on )?tabindex="(-?\d)" class="/g,(m,h)=>J.has(h)?m+'ai ':m);
+const jamText=(by,h,name,at,unit='')=>{const J=by.filter(p=>jam(p).includes(h));return!J.length?'':J.length===by.length?' Toujours all-in.':' All-in'+at+list(J.map(name))+unit+', raise ailleurs.'};
+const share=(p,c)=>{const n=count(p.h),j=count(jam(p));return j?`linear-gradient(90deg,${c} ${(n-j)/n*100}%,${COL[10]} 0)`:c};
+const actList=p=>!p.h.length?'<p>Aucune main</p>':p.acts.length===1&&p.acts[0].n==='Raise'?`<p>${notation(p.h)}</p>`:p.acts.map((a,i)=>`<p class="act">${dot(i)}<span><b>${esc(a.n)} ${pct(count(a.h))} :</b> ${notation(a.h)}</span></p>`).join('');
+const turned=(p,q)=>{const J=jam(p).filter(h=>q.h.includes(h)&&!jam(q).includes(h)),R=jam(q).filter(h=>p.h.includes(h)&&!jam(p).includes(h));return(J.length?`<p><b>Passent all-in :</b> ${notation(J)}</p>`:'')+(R.length?`<p><b>Repassent en raise :</b> ${notation(R)}</p>`:'')};
 function byDepth(T){
   const E=T.filter(e=>e.d),P=[...new Map(E.flatMap(e=>e.pos).sort((a,b)=>a.at-b.at).map(p=>[p.n,p])).keys()],lost=T.length-E.length;
   const hint=lost?'<p>Les tables sans profondeur dans leur nom ne sont pas comptées ici.</p>':'';
   if(!P.length)return felt('<p>Choisis une position et compare ses opens selon la profondeur. Il te faut au moins une range d’ouverture avec sa profondeur dans le nom, par exemple « Opens 75 bb ».</p><button class="go" data-a="io">Importer une image</button>')+(hint?`<div class="in sec">${hint}</div>`:'');
-  const p=P.includes(book.p)?book.p:P[0],D=E.filter(e=>e.pos.some(x=>x.n===p)).map((e,i)=>({key:e.key,d:e.d,label:e.label,c:COL[1+i%7],i:1+i%7,h:e.pos.find(x=>x.n===p).h}));
+  const p=P.includes(book.p)?book.p:P[0],D=E.filter(e=>e.pos.some(x=>x.n===p)).map((e,i)=>({key:e.key,d:e.d,label:e.label,c:COL[1+i%7],i:1+i%7,h:e.pos.find(x=>x.n===p).h,acts:e.pos.find(x=>x.n===p).acts}));
   const k=D.findIndex(x=>x.key===book.d),n=D.length,every=HANDS.filter(h=>D.every(x=>x.h.includes(h))),h=book.h,by=D.filter(x=>x.h.includes(h)),no=D.filter(x=>!x.h.includes(h)),dl=L=>list(L.map(x=>x.d))+' bb';
+  const shove=new Set(k<0?D.flatMap(jam):[]),own=k<0?{}:toSel(D[k].acts.map(a=>a.h));if(k>=0)TN=tints(D[k].acts.map(a=>a.n));
   const cells=HANDS.map((x,i)=>{
-    const on=D.filter(y=>y.h.includes(x)),all=on.length===n,own=k>=0&&D[k].h.includes(x),part=k<0&&on.length&&!all;
+    const on=D.filter(y=>y.h.includes(x)),all=on.length===n,part=k<0&&on.length&&!all;
     const band=part?` style="background:linear-gradient(90deg,${D.map((y,j)=>`${y.h.includes(x)?y.c:'#fff'} ${j*100/n}% ${(j+1)*100/n}%`).join(',')}) bottom/100% 34% no-repeat,#fff"`:'';
-    const say=k>=0?own?'ouverte':'fold':all?'toutes les profondeurs':on.length?dl(on):'fold';
-    return`<button data-h="${x}" tabindex="${i?-1:0}" class="${cls(x,k<0?all?0:undefined:own?all?0:D[k].i:undefined)}${part?' band':''}"${band} aria-label="${x} ${say}">${x}</button>`}).join('');
-  const say=!h?'Touche une main pour voir à quelles profondeurs elle s’ouvre.':h+' : '+(!by.length?'fold':'ouverte')+(!by.length||!no.length?n>1?' à toutes les profondeurs':' à '+D[0].label:' à '+dl(by)+', fold à '+dl(no))+'.';
+    const say=k>=0?own[x]===undefined?'fold':D[k].acts[own[x]].n:all?'toutes les profondeurs':on.length?dl(on):'fold';
+    return`<button data-h="${x}" tabindex="${i?-1:0}" class="${cls(x,k<0?all?0:undefined:own[x])}${part?' band':''}${shove.has(x)?' ai':''}"${band} aria-label="${x} ${say}">${x}</button>`}).join('');
+  const say=!h?'Touche une main pour voir à quelles profondeurs elle s’ouvre.':h+' : '+(!by.length?'fold':'ouverte')+(!by.length||!no.length?n>1?' à toutes les profondeurs':' à '+D[0].label:' à '+dl(by)+', fold à '+dl(no))+'.'+(by.length?jamText(by,h,x=>x.d,' à ',' bb'):'');
   const q=k>0?D[k-1]:null,more=q?D[k].h.filter(x=>!q.h.includes(x)):[],less=q?q.h.filter(x=>!D[k].h.includes(x)):[];
   return felt(`${chips(P.map(x=>[x,x]),p,'bpos','Position')}
   <div class="pick"><div class="seg${n>4?' many':''}" role="group" aria-label="Profondeur"><button data-a="bdepth" data-v="" style="--c:${COL[0]}" aria-pressed="${k<0}">Toutes</button>${D.map((x,i)=>`<button data-a="bdepth" data-v="${esc(x.key)}" style="--c:${x.c}" aria-pressed="${i===k}">${esc(x.label)}</button>`).join('')}</div></div>
   <div style="margin-inline:-12px">${markOn(`<div class="g ro" role="group" aria-label="Grille des 169 mains">${cells}</div>`)}</div><p class="read" role="status" style="min-height:0">${esc(say)}</p>`)+`
-  <div class="in sec">${n<2?`<p>${esc(p)} n’a qu’une profondeur pour l’instant. Ajoute une table à une autre profondeur pour comparer.</p>`:k<0?`<p>En bleu : ouverte à toutes les profondeurs. Bande de couleur en bas de la case : ouverte seulement à ces profondeurs, dans l’ordre des boutons.</p>`:''}${hint}
+  <div class="in sec">${n<2?`<p>${esc(p)} n’a qu’une profondeur pour l’instant. Ajoute une table à une autre profondeur pour comparer.</p>`:k<0?`<p>En bleu : ouverte à toutes les profondeurs. Bande de couleur en bas de la case : ouverte seulement à ces profondeurs, dans l’ordre des boutons.${shove.size?' Pointillé autour de la case : all-in à au moins une profondeur.':''}</p>`:''}${hint}
   <h2>${k<0?esc(p)+' selon la profondeur':esc(p)+' ouvre '+pct(count(D[k].h))+' à '+esc(D[k].label)}</h2>
-  ${k<0?D.map(x=>`<button class="share" data-a="bdepth" data-v="${esc(x.key)}"><b>${esc(x.label)}</b><span><u style="width:${count(x.h)/13.26}%;background:${x.c}"></u></span><b>${pct(count(x.h))}</b></button>`).join('')+(n>1?`<p><b>À toutes les profondeurs (${pct(count(every))}) :</b> ${notation(every)||'aucune main'}</p>`:''):`<p>${notation(D[k].h)||'Aucune main'}</p>${q?`<p><b>En plus de ${esc(q.label)} :</b> ${notation(more)||'rien'}</p><p><b>En moins :</b> ${notation(less)||'rien'}</p>`:''}<button class="alt" data-a="shelfat" data-v="${esc(D[k].key+'|'+p)}">Toutes les positions à ${esc(D[k].label)}</button>`}</div>`;
+  ${k<0?D.map(x=>`<button class="share" data-a="bdepth" data-v="${esc(x.key)}"><b>${esc(x.label)}</b><span><u style="width:${count(x.h)/13.26}%;background:${share(x,x.c)}"></u></span><b>${pct(count(x.h))}</b></button>`).join('')+(n>1?`<p><b>À toutes les profondeurs (${pct(count(every))}) :</b> ${notation(every)||'aucune main'}</p>`:''):`${actList(D[k])}${q?`<p><b>En plus de ${esc(q.label)} :</b> ${notation(more)||'rien'}</p><p><b>En moins :</b> ${notation(less)||'rien'}</p>${turned(D[k],q)}`:''}<button class="alt" data-a="shelfat" data-v="${esc(D[k].key+'|'+p)}">Toutes les positions à ${esc(D[k].label)}</button>`}</div>`;
 }
 // Défenses, 3-bets, SB… : tout ce qui n'est pas dans les tables d'ouverture
 function others(M){
   if(!M.length)return felt('<p>Tes ranges qui ne sont pas des opens (défense, 3-bet, SB…) se consultent ici. Tu n’en as pas encore.</p><button class="go" data-a="io">Importer une image</button>');
-  const r=M.find(x=>x.id===book.r)||M[0],L=r.acts,sel=toSel(L.map(a=>a.h)),h=book.h,k=sel[h],C=[...new Set(M.map(x=>x.cat))].sort();
+  const r=M.find(x=>x.id===book.r)||M[0],L=r.acts;TN=tintOf(r);const sel=toSel(L.map(a=>a.h)),h=book.h,k=sel[h],C=[...new Set(M.map(x=>x.cat))].sort();
   return felt(`<label>Range<select id="more-id">${C.map(c=>`<optgroup label="${esc(c||'Sans groupe')}">${M.filter(x=>x.cat===c).map(x=>`<option value="${esc(x.id)}"${x===r?' selected':''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>${r.ask?`<p>${esc(r.ask)}</p>`:''}
   <div style="margin-inline:-12px">${markOn(grid(sel,L,{}))}</div><p class="read" role="status" style="min-height:0">${!h?'Touche une main pour voir son action.':h+' : '+(k===undefined?'hors de la range':esc(L[k].n||'dans la range'))+'.'}</p>`)+`
   <div class="in sec"><h2>${esc(r.name)}</h2><p>${detail(L)}</p><div class="row"><button class="alt" data-a="train" data-v="${esc(r.id)}">M’entraîner sans noter</button><button class="alt" data-a="open" data-v="${esc(r.id)}">Voir la fiche</button></div></div>`;
@@ -316,35 +329,35 @@ function others(M){
 const V={
 home(){
   const all=ranges(),Q=q(),n=Q.all.length,st=streak(),d=day(dayKey(Date.now()));
-  if(!all.length)return`<div class="felt"><div class="in" style="display:grid;gap:18px"><h1>Révision de ranges</h1><p>Une situation, une grille vierge : tu reconstruis la range, l’app corrige et choisit quand te la reposer.</p><div class="bleed" style="width:min(100%,300px)" aria-hidden="true">${mini(parseActs(DEMO[3]).acts.map(a=>a.h)).replace('<svg','<svg style="display:block;background:#fff"')}</div><button class="go" data-a="pack">Charger 6 ranges 6-max pour essayer</button><div class="row"><button class="alt" data-a="new">Créer une range</button><button class="alt" data-a="io">Importer mes ranges</button></div><p>5 opens et une défense de BB (3-bet, call), 100 bb. Ces ranges sont simplifiées et indicatives : remplace-les par les tiennes.</p></div></div>`;
+  if(!all.length)return`<div class="felt"><div class="in" style="display:grid;gap:18px"><h1>Révision de ranges</h1><p>Une situation, une grille vierge : tu reconstruis la range, l’app corrige et choisit quand te la reposer.</p><div class="bleed" style="width:min(100%,300px)" aria-hidden="true">${mini(parseActs(DEMO[3]).acts.map(a=>a.h),[8,9]).replace('<svg','<svg style="display:block;background:#fff"')}</div><button class="go" data-a="pack">Charger 6 ranges 6-max pour essayer</button><div class="row"><button class="alt" data-a="new">Créer une range</button><button class="alt" data-a="io">Importer mes ranges</button></div><p>5 opens et une défense de BB (3-bet, call), 100 bb. Ces ranges sont simplifiées et indicatives : remplace-les par les tiennes.</p></div></div>`;
   const next=all.filter(r=>r.s.st!=='new'&&r.s.due>Date.now()).sort((a,b)=>a.s.due-b.s.due)[0];
   return`<div class="felt"><div class="in" style="display:grid;gap:18px"><h1>${n?'À réviser maintenant':'C’est tout pour aujourd’hui'}</h1>
   ${n?`<div class="big">${n}</div><div class="trio"><p><b>${Q.rev.length}</b>révision${Q.rev.length>1?'s':''}</p><p><b>${Q.learn.length+Q.ahead.length}</b>en cours</p><p><b>${Q.fresh.length}</b>nouvelle${Q.fresh.length>1?'s':''}</p></div><button class="go" data-a="go">Commencer</button>`:`<p>${next?'Prochaine range : '+esc(next.name)+', '+when(next).toLowerCase()+'.':'Ajoute des ranges pour continuer.'}</p><button class="alt" data-a="rand">M’entraîner sur une range au hasard</button>`}</div></div>
   <div class="in sec"><div class="trio"><p><b>${st}</b>jour${st>1?'s':''} d’affilée</p><p><b>${d.n}</b>réponse${d.n>1?'s':''} ce jour</p><p><b>${all.length}</b>range${all.length>1?'s':''}</p></div>
   ${deskBtn()}${solo&&Date.now()-(store.set?.bk||Math.min(...all.map(r=>r.t)))>14*DAY?'<button class="alt" data-a="io">Pense à sauvegarder ta progression</button>':''}<h2>7 prochains jours</h2>${bars([...Array(7)].map((_,i)=>[i?dl(i):'Auj.',i?all.filter(r=>r.s.st==='review'&&r.s.due>=dayStart(Date.now(),i)&&r.s.due<dayStart(Date.now(),i+1)).length:n]))}</div>`},
 quiz(){
-  const r=rng(S.id),res=S.res,L=acts(r),k=S.step,seq=k!==undefined,full=solution(r),sol=seq?Object.fromEntries(Object.entries(full).filter(([,v])=>v<=k)):full,multi=L.length>1&&!seq,end=!seq||k===L.length-1,tot=S.tot||res,s={...NEW,...r.s},now=Date.now();
-  const top=`<div class="top" style="margin-bottom:-14px"><button data-a="quit">Quitter</button><span>${S.free?'Entraînement libre':plural(q().all.length,'range')+' à faire'}</span></div><div><p style="font-size:14px">${esc(r.cat)}</p><h2>${esc(r.name)}</h2>${res?`<h1 tabindex="-1" id="verdict" style="margin-top:6px">${seq?esc(L[k].n)+' : ':''}${res.exact?seq?'exact':'Range exacte':(seq?'':res.score>=90?'Presque : ':'À retravailler : ')+res.score+' %'}</h1>`:seq?`<p><b>${k?'Et '+esc(L[k].n)+' ? Ajoute ses mains à celles de '+esc(L[k-1].n)+'.':'Commence par '+esc(L[0].n)+'.'}</b></p>`:r.ask?`<p>${esc(r.ask)}</p>`:''}</div>`;
+  const r=rng(S.id);TN=tintOf(r);const D=S.deck,res=S.res,L=acts(r),k=S.step,seq=k!==undefined,full=solution(r),sol=seq?Object.fromEntries(Object.entries(full).filter(([,v])=>v<=k)):full,multi=L.length>1&&!seq,end=!seq||k===L.length-1,tot=S.tot||res,s={...NEW,...r.s},now=Date.now();
+  const top=`<div class="top" style="margin-bottom:-14px"><button data-a="quit">Quitter</button><span>${S.free?'Entraînement libre':plural(q().all.length,'range')+' à faire'}</span></div><div><p style="font-size:14px">${esc(r.cat)}</p><h2>${esc(r.name)}</h2>${res?`<h1 tabindex="-1" id="verdict" style="margin-top:6px">${D?esc(D.L[D.k].n)+' : ':seq?esc(L[k].n)+' : ':''}${res.exact?seq||D?'exact':'Range exacte':(seq||D?'':res.score>=90?'Presque : ':'À retravailler : ')+res.score+' %'}</h1>`:D?`<p><b>${D.k?'Et '+esc(D.L[D.k].n)+' ? Pars de la range de '+esc(D.L[D.k-1].n)+' : ajoute, retire, change d’action.':'Commence par '+esc(D.L[0].n)+'.'}</b></p>`:seq?`<p><b>${k?'Et '+esc(L[k].n)+' ? Ajoute ses mains à celles de '+esc(L[k-1].n)+'.':'Commence par '+esc(L[0].n)+'.'}</b></p>`:r.ask?`<p>${esc(r.ask)}</p>`:''}</div>`;
   if(!res)return`<div class="felt" style="padding:0"><div class="in quiz">${top}${tools()}<div style="margin-inline:-12px;width:auto">${grid(S.sel,L)}</div><div id="read" class="read"></div><p id="hint" style="font-size:15px">${hint()}</p><div class="foot row" style="flex-wrap:nowrap"><button class="alt" id="undo" data-a="undo">Annuler</button><button class="alt" data-a="clear">Vider</button><button class="go" style="width:auto" data-a="check">Valider</button></div></div></div>`;
   const li=(c,t,h)=>h.length?`<div><i style="background:${c}"></i><p><b>${t}</b> (${count(h)} combos) : ${notation(h)}</p></div>`:'';
-  const mix=L.flatMap((a,x)=>L.map((b,y)=>li(`linear-gradient(135deg,${COL[x]} 50%,${COL[y]} 50%)`,`${esc(a.n)} au lieu de ${esc(b.n)}`,res.swap.filter(h=>S.sel[h]===x&&sol[h]===y)))).join('');
-  const lost=L.map((a,k)=>li('var(--gold)',multi?'Oubliées en '+esc(a.n):'Oubliées',res.miss.filter(h=>sol[h]===k))).join('');
-  return`<div class="felt" style="padding:0"><div class="in quiz">${top}<div style="margin-inline:-12px;width:auto">${S.sol?grid(sol,L,{}):grid(S.sel,L,res,sol)}</div>${seq&&end?`<p><b>Toute la table : ${tot.score} %</b> · ${S.log.map((x,i)=>esc(L[i].n)+' '+x.score+' %').join(', ')}</p>`:''}${res.exact?'':`<div class="seg"><button data-a="see" data-v="" aria-pressed="${!S.sol}">Mes erreurs</button><button data-a="see" data-v="1" aria-pressed="${!!S.sol}">Solution</button></div>`}
-  <div class="fix">${mix}${lost}${li('var(--red)',multi?'En trop (fold)':'En trop',res.extra)}${(seq?[L[k]]:L).map((a,j)=>`<div><i style="background:${COL[seq?k:j]}"></i><p><b>${seq?esc(a.n)+(k?' ajoute':''):'Solution'}${multi?' '+esc(a.n):''}</b> (${pct(count(a.h))}) : ${notation(a.h)}</p></div>`).join('')}</div>
-  <div class="foot">${!end?`<button class="go" data-a="step">Continuer avec ${esc(L[k+1].n)}</button>`:S.free?`<div class="row"><button class="alt" data-a="again">Recommencer</button><button class="go" style="width:auto" data-a="quit">Terminer</button></div>`:`<p>Revoir cette range dans :</p><div class="grades">${[1,2,3,4].map(g=>`<button data-a="grade" data-v="${g}" class="${g===tot.grade?'sug':''}">${GR[g]}<span>${delay(schedule(s,g,now),now)}</span></button>`).join('')}</div>`}</div></div></div>`},
+  const mix=L.flatMap((a,x)=>L.map((b,y)=>li(`linear-gradient(135deg,${tone(x)} 50%,${tone(y)} 50%)`,`${esc(a.n)} au lieu de ${esc(b.n)}`,res.swap.filter(h=>S.sel[h]===x&&sol[h]===y)))).join('');
+  const lost=L.map((a,k)=>li(MISS,multi?'Oubliées en '+esc(a.n):'Oubliées',res.miss.filter(h=>sol[h]===k))).join('');
+  return`<div class="felt" style="padding:0"><div class="in quiz">${top}<div style="margin-inline:-12px;width:auto">${S.sol?grid(sol,L,{}):grid(S.sel,L,res,sol)}</div>${seq&&end?`<p><b>Toute la table : ${tot.score} %</b> · ${S.log.map((x,i)=>esc(L[i].n)+' '+x.score+' %').join(', ')}</p>`:''}${D&&D.k===D.L.length-1?`<p><b>Toute la table : ${deckScore(D.log)} %</b> · ${D.log.map((x,i)=>esc(D.L[i].n)+' '+x.score+' %').join(', ')}</p>`:''}${res.exact?'':`<div class="seg"><button data-a="see" data-v="" aria-pressed="${!S.sol}">Mes erreurs</button><button data-a="see" data-v="1" aria-pressed="${!!S.sol}">Solution</button></div>`}
+  <div class="fix">${mix}${lost}${li(XTRA,multi?'En trop (fold)':'En trop',res.extra)}${(seq?[L[k]]:L).map((a,j)=>`<div><i style="background:${tone(seq?k:j)}"></i><p><b>${seq?esc(a.n)+(k?' ajoute':''):'Solution'}${multi?' '+esc(a.n):''}</b> (${pct(count(a.h))}) : ${notation(a.h)||'aucune main'}</p></div>`).join('')}</div>
+  <div class="foot">${D&&D.k<D.L.length-1?`<button class="go" data-a="dstep">Continuer avec ${esc(D.L[D.k+1].n)}</button>`:!end?`<button class="go" data-a="step">Continuer avec ${esc(L[k+1].n)}</button>`:S.free?`<div class="row"><button class="alt" data-a="${D?'deck':'again'}" data-v="${D?esc(D.key):''}">Recommencer</button><button class="go" style="width:auto" data-a="quit">Terminer</button></div>`:`<p>Revoir cette range dans :</p><div class="grades">${[1,2,3,4].map(g=>`<button data-a="grade" data-v="${g}" class="${g===tot.grade?'sug':''}">${GR[g]}<span>${delay(schedule(s,g,now),now)}</span></button>`).join('')}</div>`}</div></div></div>`},
 lib(){
   const f=(S.find||'').toLowerCase(),cats={};
   ranges().filter(r=>(r.cat+' '+r.name+' '+r.ask).toLowerCase().includes(f)).sort((a,b)=>a.t-b.t).forEach(r=>(cats[r.cat]??=[]).push(r));
   return`<div class="felt"><div class="in" style="display:grid;gap:14px"><h1>Mes ranges</h1><div class="row"><button class="alt" data-a="new">Créer</button><button class="alt" data-a="io">Importer, sauvegarder</button></div></div></div><div class="in sec"><input id="find" type="search" placeholder="Rechercher" aria-label="Rechercher une range" value="${esc(S.find)}">
   ${Object.entries(cats).map(([c,L])=>`<section><h2 style="padding-bottom:10px">${esc(c)}</h2>${L.map(r=>`<button class="item" data-a="open" data-v="${esc(r.id)}">${minis(r)}<span><b>${esc(r.name)}</b><em>${r.acts?.length?acts(r).map((a,k,A)=>esc(a.n)+' '+(r.seq?upto(A,k):pct(count(a.h)))).join(', '):pct(count(hands(r)))}${r.last!=null?' · dernier score '+Number(r.last)+' %':''}${r.from?' · '+esc(de(r.from.u)):r.pub?' · partagée':''}</em></span><em>${newer(r)?'<span class="due">Modifiée</span>':when(r)}</em></button>`).join('')}</section>`).join('')||`<p>${f?'Aucune range ne correspond.':'Aucune range pour l’instant.'}</p>`}</div>`},
 show(){
-  const r=rng(S.id),g=S.guest,up=!g&&newer(r),got=g&&copyOf(g),m=Object.entries(r.miss||{}).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const r=rng(S.id);TN=tintOf(r);const g=S.guest,up=!g&&newer(r),got=g&&copyOf(g),m=Object.entries(r.miss||{}).sort((a,b)=>b[1]-a[1]).slice(0,8);
   return`<div class="felt"><div class="in" style="display:grid;gap:10px"><div class="top" style="margin-top:-12px"><button data-a="tab" data-v="${g?'pals':'lib'}">Retour</button>${g?'':'<button data-a="edit">Modifier</button>'}</div><p>${esc(r.cat)}${g||r.from?' · '+esc(de(g?g.u:r.from.u)):''}</p><h1>${esc(r.name)}</h1>${r.ask?`<p>${esc(r.ask)}</p>`:''}<div style="margin-inline:-12px">${grid(solution(r),acts(r),{})}</div><div class="read">${detail(acts(r),r.seq)}</div>${g?(got?'<p>Déjà dans tes révisions.</p>':'<button class="go" data-a="take">Ajouter à mes révisions</button>')+'<button class="alt" data-a="free">M’entraîner sans noter</button>':(up?`<p>${esc(pal(r.from.u))} a modifié cette range.</p><button class="go" data-a="update">Prendre sa nouvelle version</button>`:'')+`<button class="${up?'alt':'go'}" data-a="free">M’entraîner sans noter</button>`+(r.from||solo?'':`<button class="alt" data-a="pub">${r.pub?'Ne plus partager':'Partager avec mes amis'}</button>`)}</div></div>
   ${g?'':`<div class="in sec"><p>Prochaine révision : ${when({s:{...NEW,...r.s}})}. ${plural(r.s?.reps||0,'réponse')}, ${plural(r.s?.lapses||0,'oubli')}.</p>${m.length?`<h3>Mains les plus ratées</h3><p>${m.map(([h,n])=>esc(h)+' ('+Number(n)+')').join(', ')}</p>`:''}</div>`}`},
 edit(){
-  const f=S.f,cats=[...new Set(ranges().map(r=>r.cat))];
+  const f=S.f;TN=tintOf(f);const cats=[...new Set(ranges().map(r=>r.cat))];
   return`<div class="felt"><div class="in" style="display:grid;gap:12px"><div class="top" style="margin-top:-12px"><button data-a="back">Annuler</button><button id="undo" data-a="undo">Défaire</button></div><h1>${S.id?'Modifier la range':S.cut?'Vérifie la table':'Nouvelle range'}</h1>${S.read?`<p id="read-in">${esc(S.read)}${f.name?` <b>${esc(f.name)}</b>`:''}</p>`:''}<div style="margin-inline:-12px">${grid(S.sel,f.acts)}</div><div id="read" class="read"></div>${tools()}${S.cut?`<p id="chk" class="chktxt">${chkText()}</p>`:''}<p id="hint">${hint()}</p></div></div>
-  <div class="in sec">${S.cut?`<h2>Ton image</h2><img class="cut" src="${esc(S.cut)}" alt="Grille lue dans ton image">${IMG||S.q?'<button class="alt" data-a="reimg">Corriger la lecture de l’image</button>':''}`:''}${f.acts.map((a,k)=>`<div class="actrow">${f.acts.length>1?`<div class="row" style="flex-wrap:nowrap;align-items:end"><label><span>${dot(k)} ${f.seq?'Position':'Action'} ${k+1}</span><input id="a-n-${k}" maxlength="14" value="${esc(a.n)}"></label><button class="alt" style="flex:none" data-a="rmact" data-v="${k}">Retirer</button></div>`:''}<label>${f.acts.length>1?`<small>${f.seq&&k?'Mains ajoutées aux positions précédentes (tu peux coller sa range entière)':'Ses mains'}</small>`:'Notation <small>Dessine sur la grille ou colle le texte de ton solveur : 22+, A9s+, A5s-A2s, KQo</small>'}<textarea id="a-h-${k}" spellcheck="false" autocapitalize="off">${esc(a.h)}</textarea></label></div>`).join('')}${f.acts.length<MAX?(f.seq?'':`<button class="alt" data-a="addact">Ajouter une action${f.acts.length<2?' (3-bet, call…)':''}</button>`)+(f.seq||f.acts.length<2?`<button class="alt" data-a="addact" data-v="seq">Ajouter une position${f.seq?'':' (LJ, puis HJ, CO…)'}</button>`:''):''}${f.acts.length>1?`<label class="tick"><input type="checkbox" id="f-seq"${f.seq?' checked':''}> Exercice position par position</label>`:''}<p id="bad" class="err" role="status"></p>
+  <div class="in sec">${S.cut?`<h2>Ton image</h2><img class="cut" src="${esc(S.cut)}" alt="Grille lue dans ton image">${IMG||S.q?'<button class="alt" data-a="reimg">Corriger la lecture de l’image</button>':''}`:''}${f.acts.length===1&&!f.seq?`<label>Action<select id="a-n-0">${[...new Set(['','Raise','Call','All-in',f.acts[0].n])].map(n=>`<option value="${esc(n)}"${n===f.acts[0].n?' selected':''}>${n?esc(n):'Non précisée'}</option>`).join('')}</select></label>`:''}${f.acts.map((a,k)=>`<div class="actrow">${f.acts.length>1?`<div class="row" style="flex-wrap:nowrap;align-items:end"><label><span>${dot(k)} ${f.seq?'Position':'Action'} ${k+1}</span><input id="a-n-${k}" maxlength="14" value="${esc(a.n)}"></label><button class="alt" style="flex:none" data-a="rmact" data-v="${k}">Retirer</button></div>`:''}<label>${f.acts.length>1?`<small>${f.seq&&k?'Mains ajoutées aux positions précédentes (tu peux coller sa range entière)':'Ses mains'}</small>`:'Notation <small>Dessine sur la grille ou colle le texte de ton solveur : 22+, A9s+, A5s-A2s, KQo</small>'}<textarea id="a-h-${k}" spellcheck="false" autocapitalize="off">${esc(a.h)}</textarea></label></div>`).join('')}${f.acts.length<MAX?(f.seq?'':`<button class="alt" data-a="addact">Ajouter une action${f.acts.length<2?' (3-bet, call…)':''}</button>`)+(f.seq||f.acts.length<2?`<button class="alt" data-a="addact" data-v="seq">Ajouter une position${f.seq?'':' (LJ, puis HJ, CO…)'}</button>`:''):''}${f.acts.length>1?`<label class="tick"><input type="checkbox" id="f-seq"${f.seq?' checked':''}> Exercice position par position</label>`:''}<p id="bad" class="err" role="status"></p>
   <label>Nom${f.seq?' <small>Avec la profondeur, par exemple : Opens 75 bb</small>':''}<input id="f-name" value="${esc(f.name)}" placeholder="BB call vs BTN 2,5x"></label><label>Situation posée en question <small>Facultatif</small><input id="f-ask" value="${esc(f.ask)}" placeholder="BTN ouvre 2,5 bb, tu es en BB. Que calls-tu ?"></label><label>Groupe<input id="f-cat" list="cats" value="${esc(f.cat)}" placeholder="Défense BB"></label><datalist id="cats">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
   ${S.id&&store[S.id].from?`<p>Cette range vient ${esc(de(store[S.id].from.u))}. Si tu la modifies, elle devient la tienne et ne suivra plus ses changements.</p>`:''}${solo?'':`<label class="tick"><input type="checkbox" id="f-pub"${f.pub?' checked':''}> Partager avec mes amis</label>`}
   <button class="go" data-a="store">${S.q?'Valider cette range':'Enregistrer'}</button>${S.id?`<div class="row"><button class="alt" data-a="reset">Remettre à zéro</button><button class="alt err" data-a="del">Supprimer</button></div>`:''}</div>`},
@@ -352,12 +365,12 @@ img(){
   const{pal}=IMG.R,m=toRange(IMG.R,IMG.roles).sel,n=Math.max(1,...IMG.roles.map(x=>x+1));
   return`<div class="felt"><div class="in" style="display:grid;gap:14px"><div class="top" style="margin-top:-12px"><button data-a="${IMG.q?'batch':'io'}">Retour</button></div><h1>Lire l’image</h1><p>Place les deux poignées sur les coins de la grille, bord de AA et bord de 22.</p><div id="pic"><img src="${IMG.url}" alt="Ton image" draggable="false"><div id="frame"><i data-k="a" tabindex="0" role="button" aria-label="Coin haut gauche, flèches pour déplacer"></i><i data-k="b" tabindex="0" role="button" aria-label="Coin bas droit, flèches pour déplacer"></i></div></div></div></div>
   <div class="in sec"><h2>Que veut dire chaque couleur ?</h2>${pal.map((p,i)=>`<label class="hue"><i style="background:rgb(${p.rgb.join()})"></i><span>${plural(p.c,'main')}</span><select id="hue-${i}">${[-1,0,1,2,3,4,5,6,7].filter(k=>k<=n).map(k=>`<option value="${k}"${IMG.roles[i]===k?' selected':''}>${k<0?'Fold':esc(IMG.names[k]||(IMG.seq?'Position ':'Action ')+(k+1))}</option>`).join('')}</select></label>`).join('')}
-  <h2>Résultat</h2><div style="width:min(100%,260px);margin:auto" id="res">${mini(COL.map((_,k)=>owned(m,k)))}</div><button class="go" data-a="useimg">Continuer vers la table</button>${IMG.q?'':'<label class="pickfile">Choisir une autre image<input type="file" id="photo" accept="image/*"></label>'}</div>`},
+  <h2>Résultat</h2><div style="width:min(100%,260px);margin:auto" id="res">${mini(COL.map((_,k)=>owned(m,k)),IMG.seq?[]:tints(IMG.names,'',true))}</div><button class="go" data-a="useimg">Continuer vers la table</button>${IMG.q?'':'<label class="pickfile">Choisir une autre image<input type="file" id="photo" accept="image/*"></label>'}</div>`},
 batch(){
   const left=batch.filter(x=>!x.st&&!x.err).length,n=batch.length,good=batch.filter(canSave).length,todo=batch.filter(x=>x.err||x.st&&!x.st.f.name.trim()).length;
   const row=(x,i)=>{
     const st=x.st,t=st&&twin(x,i),nm=st?st.f.name.trim():'',warn=x.err||(st&&(!nm?'Nom à compléter':t==='same'?'Déjà enregistrée, ignorée':t==='name'?'Nom déjà utilisé':st.chk.length?plural(st.chk.length,'main')+' à vérifier':''));
-    const tap=st||x.fix,body=`${st?mini(st.f.acts.map((_,k)=>owned(st.sel,k))):'<svg viewBox="0 0 13 13" aria-hidden="true"></svg>'}<span><b>${esc(nm||x.name)}</b><em>${st?pct(count(Object.keys(st.sel)))+(st.f.cat?' · '+esc(st.f.cat):''):x.err?'':'En attente de lecture…'}</em></span><em>${warn?`<span class="due">${esc(warn)}</span>`:x.ok?'Vérifiée':st?'Lue':''}</em>`;
+    const tap=st||x.fix,body=`${st?mini(st.f.acts.map((_,k)=>owned(st.sel,k)),tintOf(st.f)):'<svg viewBox="0 0 13 13" aria-hidden="true"></svg>'}<span><b>${esc(nm||x.name)}</b><em>${st?pct(count(Object.keys(st.sel)))+(st.f.cat?' · '+esc(st.f.cat):''):x.err?'':'En attente de lecture…'}</em></span><em>${warn?`<span class="due">${esc(warn)}</span>`:x.ok?'Vérifiée':st?'Lue':''}</em>`;
     return`<div class="bat">${tap?`<button class="item" data-a="bopen" data-v="${i}">${body}</button>`:`<div class="item">${body}</div>`}<button class="bx" data-a="bdrop" data-v="${i}" aria-label="Retirer ${esc(nm||x.name)}">×</button></div>`};
   return`<div class="felt"><div class="in" style="display:grid;gap:12px"><div class="top" style="margin-top:-12px"><button data-a="io">Retour</button></div><h1>Vérifie tes ranges</h1><p role="status">${left?`Lecture de l’image ${n-left+1} sur ${n}…`:'Touche une range pour la vérifier ou la modifier. Rien n’est enregistré avant ton accord.'}</p></div></div>
   <div class="in sec"><div>${batch.map(row).join('')}</div>${!left&&todo?`<p>${todo>1?todo+' images restent à compléter : touche-les, ou retire-les.':'Une image reste à compléter : touche-la, ou retire-la.'}</p>`:''}
@@ -372,17 +385,19 @@ opens(){
   const e=T.find(x=>x.key===book.id)||T[0];
   if(!e)return felt('<p>Choisis une profondeur et vois les opens de toutes les positions sur une même table. Tu n’en as pas encore.</p><button class="go" data-a="io">Importer une image</button><button class="alt" data-a="newseq">Créer une table à la main</button>');
   const L=e.pos,k=book.k<L.length?book.k:-1,h=book.h,first=x=>L.findIndex(p=>p.h.includes(x)),part=p=>pct(count(p.h));
-  const sel=Object.fromEntries((k<0?HANDS:L[k].h).map(x=>[x,first(x)]).filter(([,v])=>v>=0)),by=L.filter(p=>p.h.includes(h)),names=by.map(p=>p.n).join(', ');
-  const say=!h?'Touche une main pour savoir qui l’ouvre.':h+' : '+(!by.length?'fold à toutes les positions':by.length===L.length?'ouverte à toutes les positions':by.length===1?'ouverte seulement en '+names:by[0]===L[L.length-by.length]?'ouverte à partir de '+by[0].n+' ('+names+')':'ouverte en '+names)+'.';
+  if(k>=0)TN=tints(L[k].acts.map(a=>a.n));
+  const sel=k<0?Object.fromEntries(HANDS.map(x=>[x,first(x)]).filter(([,v])=>v>=0)):toSel(L[k].acts.map(a=>a.h)),shove=new Set(k<0?HANDS.filter(x=>first(x)>=0&&jam(L[first(x)]).includes(x)):[]),by=L.filter(p=>p.h.includes(h)),names=by.map(p=>p.n).join(', ');
+  const say=!h?'Touche une main pour savoir qui l’ouvre.':h+' : '+(!by.length?'fold à toutes les positions':by.length===L.length?'ouverte à toutes les positions':by.length===1?'ouverte seulement en '+names:by[0]===L[L.length-by.length]?'ouverte à partir de '+by[0].n+' ('+names+')':'ouverte en '+names)+'.'+jamText(by,h,p=>p.n,' en ');
   const more=k>0?L[k].h.filter(x=>!L[k-1].h.includes(x)):[],less=k>0?L[k-1].h.filter(x=>!L[k].h.includes(x)):[],one=e.src.length===1&&e.src[0];
   return felt(`${T.length>1?chips(T.map(x=>[x.key,x.label]),e.key,'book','Profondeur'):`<h2>${esc(e.label)}</h2>`}
   <div class="pick"><div class="seg${L.length>4?' many':''}" role="group" aria-label="Position"><button data-a="pos" data-v="-1" style="--c:#fff" class="every" aria-pressed="${k<0}">Toutes</button>${L.map((a,i)=>`<button data-a="pos" data-v="${i}" style="--c:${COL[i]}" aria-pressed="${i===k}">${esc(a.n)}</button>`).join('')}</div></div>
-  <div style="margin-inline:-12px">${markOn(grid(sel,L,{}))}</div><p class="read" role="status" style="min-height:0">${esc(say)}</p>`)+`
+  <div style="margin-inline:-12px">${markOn(markJam(grid(sel,k<0?L:L[k].acts,{}),shove))}</div><p class="read" role="status" style="min-height:0">${esc(say)}</p>`)+`
   <div class="in sec">${e.d?'':e.key==='?'?'<p>Ajoute la profondeur dans le nom de ces ranges, par exemple « Open CO 75 bb », pour les classer.</p>':`<label>Profondeur de cette table, en bb<span class="row"><input id="depth" type="number" inputmode="numeric" min="5" max="999" placeholder="75"><button class="alt" data-a="depth" data-v="${esc(one.id)}">Classer</button></span></label>`}
-  <h2>${k<0?'Mains jouées par position':esc(L[k].n)+' ouvre '+part(L[k])}</h2>${k<0?L.map((a,i)=>`<button class="share" data-a="pos" data-v="${i}"><b>${esc(a.n)}</b><span><u style="width:${count(a.h)/13.26}%;background:${COL[i]}"></u></span><b>${part(a)}</b></button>`).join(''):`<p>${notation(L[k].h)||'Aucune main'}</p>${more.length?`<p><b>En plus de ${esc(L[k-1].n)} :</b> ${notation(more)}</p>`:''}${less.length?`<p><b>En moins :</b> ${notation(less)}</p>`:''}`}
+  <h2>${k<0?'Mains jouées par position':esc(L[k].n)+' ouvre '+part(L[k])}</h2>${k<0?L.map((a,i)=>`<button class="share" data-a="pos" data-v="${i}"><b>${esc(a.n)}</b><span><u style="width:${count(a.h)/13.26}%;background:${share(a,COL[i])}"></u></span><b>${part(a)}</b></button>`).join(''):`${actList(L[k])}${more.length?`<p><b>En plus de ${esc(L[k-1].n)} :</b> ${notation(more)}</p>`:''}${less.length?`<p><b>En moins :</b> ${notation(less)}</p>`:''}${k>0?turned(L[k],L[k-1]):''}`}
+  ${shove.size?'<p>Pointillé autour d’une case : la position de cette couleur la joue all-in.</p>':''}
   ${e.clash.length?`<p>Tu as plusieurs ranges différentes pour ${esc(e.clash.join(', '))} à cette profondeur. La plus récente est affichée.</p>`:''}
   ${e.d&&e.none.length?`<p>Sans range à ${esc(e.label)} : ${e.none.join(', ')}.</p><button class="alt" data-a="fill" data-v="${esc(e.d+'|'+e.none.join())}">Ajouter ${e.none.length>1?'ces positions':'cette position'}</button>`:''}
-  ${one?`<div class="row">${one.seq?`<button class="alt" data-a="train" data-v="${esc(one.id)}">M’entraîner sans noter</button>`:''}<button class="alt" data-a="open" data-v="${esc(one.id)}">Voir la fiche</button></div>`:`<h2>Ranges réunies ici</h2>${e.src.map(x=>`<button class="alt" data-a="open" data-v="${esc(x.id)}">${esc(x.name)}</button>`).join('')}`}</div>`},
+  ${one?`<div class="row">${one.seq?`<button class="alt" data-a="train" data-v="${esc(one.id)}">M’entraîner sans noter</button>`:''}<button class="alt" data-a="open" data-v="${esc(one.id)}">Voir la fiche</button></div>`:`${L.length>1?`<button class="go" data-a="deck" data-v="${esc(e.key)}">M’exercer position par position</button>`:''}<h2>Ranges réunies ici</h2>${e.src.map(x=>`<button class="alt" data-a="open" data-v="${esc(x.id)}">${esc(x.name)}</button>`).join('')}`}</div>`},
 pals(){
   const F=friends(),mine=ranges().filter(r=>!r.from),n=mine.filter(r=>r.pub).length;
   return`<div class="felt"><div class="in" style="display:grid;gap:14px"><h1>Ranges entre amis</h1><p>Vous partagez les ranges, jamais les résultats : tes réponses, scores et dates de révision restent à toi.</p>
@@ -400,7 +415,7 @@ const bars=L=>{const m=Math.max(1,...L.map(x=>x[1]));return`<div class="bars">${
 function draw(top){
   if(S.view==='img'&&!IMG)S={view:'io',mode:S.mode};
   if(S.view==='batch'&&!batch.length)S={view:'io',mode:S.mode};
-  app.innerHTML=V[S.view]();sure=null;if(S.view==='batch')work();
+  TN=[];app.innerHTML=V[S.view]();sure=null;if(S.view==='batch')work();
   const full=S.view==='quiz';app.classList.toggle('full',full);nav.hidden=full;
   const cur={show:S.guest?'pals':'lib',edit:'lib',io:'lib',img:'lib',batch:'lib'}[S.view]||S.view;
   nav.innerHTML='<div class="in">'+[['home','Réviser'],['lib','Ranges'],['opens','Librairie'],...(solo?[]:[['pals','Amis']]),['stats','Progrès']].map(([v,t])=>`<button data-a="tab" data-v="${v}"${v===cur?' aria-current="page"':''}>${t}</button>`).join('')+'</div>';
@@ -409,6 +424,8 @@ function draw(top){
 const to=(view,x={})=>{S={mode:S.mode,view,...x};undo=[];$('#toast').textContent='';draw(true)};
 const ask=(id,free)=>to('quiz',{id,...((store[id]||S.guest)?.seq?{step:0,log:[]}:{}),guest:S.guest?.key===id?S.guest:undefined,sel:{},act:0,free:!!free});
 const next=()=>{const c=q().all;c.length?ask((c.find(r=>r.id!==S.id)&&c[0].id===S.id&&c[0].s.due>Date.now()?c.find(r=>r.id!==S.id):c[0]).id):to('home')};
+const deckScore=L=>{const n=(f,g=f)=>L.reduce((a,x)=>a+count(x[f]),0),ok=n('ok'),t=ok+n('extra')+n('miss')+n('swap');return ok===t?100:Math.min(99,Math.round(ok/t*100))};
+const deckAt=D=>{const p=D.L[D.k];to('quiz',{id:'~deck',deck:D,guest:{id:'~deck',k:'range',cat:'Librairie',name:D.name,ask:'',s:{},acts:D.A.map(n=>({n,h:(p.acts.find(a=>a.n===n)?.h||[]).join(' ')}))},sel:{...D.from},act:0,free:true})};
 // Deux touches pour les actions irréversibles
 const twice=(b,k,m)=>{if(sure===k)return true;sure=k;b.textContent=m;return false};
 const A={
@@ -418,11 +435,11 @@ const A={
   new:()=>to('edit',{sel:{},act:0,f:{name:'',ask:'',cat:'',pub:!!store.set?.pub,acts:[{n:'',h:''}]}}),
   act(v){S.act=+v;document.querySelectorAll('[data-a=act]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));read(S.sel)},
   see(v){S.sol=!!v;draw()},
-  addact(v){const L=S.f.acts;if(v)S.f.seq=true;const N=S.f.seq?POS:NAMES;if(L.length===1&&!L[0].n)L[0].n=S.f.seq?'LJ':NAMES[0];L.push({n:(S.f.seq?POS.slice(POS.indexOf(L.at(-1).n)+1):N).find(n=>!L.some(a=>a.n===n))||'Action '+(L.length+1),h:''});S.act=L.length-1;undo=[];draw(true);toast(S.f.seq?'Peins les mains que cette position ajoute':'Peins maintenant les mains de cette action')},
+  addact(v){const L=S.f.acts;if(v)S.f.seq=true;const act=openPos({...S.f,acts:[0]})||kindOf(L[0].n)==='Raise'?['Raise','All-in','Call']:NAMES;const N=S.f.seq?POS:act;if(L.length===1&&(!L[0].n||S.f.seq))L[0].n=S.f.seq?'LJ':act[0];L.push({n:(S.f.seq?POS.slice(POS.indexOf(L.at(-1).n)+1):N).find(n=>!L.some(a=>a.n===n))||'Action '+(L.length+1),h:''});S.act=L.length-1;undo=[];draw(true);toast(S.f.seq?'Peins les mains que cette position ajoute':'Peins maintenant les mains de cette action')},
   rmact(v,b){if(S.f.acts[v].h&&!twice(b,'x'+v,'Retirer ses mains ?'))return;S.f.acts.splice(+v,1);if(S.f.acts.length<2)S.f.seq=false;S.sel=fromText();S.act=0;undo=[];draw()},
   edit(){const r=store[S.id];to('edit',{id:S.id,sel:solution(r),act:0,f:{name:r.name,ask:r.ask,cat:r.cat,pub:!!r.pub,seq:!!r.seq,acts:acts(r).map(a=>({n:a.n,h:notation(a.h)}))}})},
   open:v=>{const g=guest(v);if(g||store[v])to('show',{id:v,guest:g})},free:()=>ask(S.id,true),again:()=>ask(S.id,true),back:()=>S.q?to('batch'):S.id?to('show',{id:S.id}):to('lib'),
-  quit:()=>S.free?to('show',{id:S.id,guest:S.guest}):to('home'),io:()=>to('io'),
+  quit:()=>S.deck?to('opens'):S.free?to('show',{id:S.id,guest:S.guest}):to('home'),io:()=>to('io'),
   take(){const g=S.guest;take(g);to('show',{id:copyOf(g).id});toast('Ajoutée à tes révisions')},
   takeall(v){const L=friends().find(p=>p.u===v)?.list.filter(r=>!copyOf(r))||[];L.forEach(take);draw();toast(plural(L.length,'range')+' ajoutée'+(L.length>1?'s':'')+' à tes révisions')},
   update(){const r=store[S.id],t=newer(r);if(t)put(S.id,{...r,cat:t.cat,name:t.name,ask:t.ask,seq:!!t.seq,h:t.h,acts:t.acts});draw(true);toast('Range à jour, ta progression est gardée')},
@@ -443,7 +460,10 @@ const A={
   mode(v){S.mode=v||(S.mode==='b'?'m':'b');if($('#swapmode'))$('#swapmode').textContent=modeName();document.querySelectorAll('[data-a=mode][aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));$('#hint').textContent=hint()},
   undo(){if(undo.length)setSel(undo.pop(),true)},clear(){const k=S.step||0;if(HANDS.some(h=>S.sel[h]>=k))setSel(Object.fromEntries(Object.entries(S.sel).filter(([,v])=>v<k)))},
   check(_,b){if(!owned(S.sel,S.step).length&&!twice(b,'e','Range vide ?'))return;
-    if(S.step!==undefined){const s=solution(rng(S.id));S.res=checkStep(S.sel,s,S.step);S.log.push(S.res);if(S.log.length===acts(rng(S.id)).length)S.tot=totalSteps(S.log)}else S.res=check(S.sel,solution(rng(S.id)));draw(true);$('#verdict').focus({preventScroll:true})},
+    if(S.step!==undefined){const s=solution(rng(S.id));S.res=checkStep(S.sel,s,S.step);S.log.push(S.res);if(S.log.length===acts(rng(S.id)).length)S.tot=totalSteps(S.log)}else if(S.deck){S.res=checkMove(S.sel,solution(rng(S.id)),S.deck.from);S.deck.log.push(S.res)}else S.res=check(S.sel,solution(rng(S.id)));draw(true);$('#verdict').focus({preventScroll:true})},
+  // Exercice bâti sur une profondeur de la Librairie : une position par étape, sans note
+  deck(v){const e=openBook(shelf()).find(x=>x.key===v);if(e)deckAt({key:v,name:'Opens '+e.label,L:e.pos,log:[],from:{},k:0,A:['Raise','Call','All-in'].filter(n=>e.pos.some(p=>p.acts.some(a=>a.n===n))).concat([...new Set(e.pos.flatMap(p=>p.acts.map(a=>a.n)))].filter(n=>!kindOf(n)))})},
+  dstep(){const D=S.deck;deckAt({...D,from:solution(rng(S.id)),k:D.k+1})},
   // Étape suivante : on repart de la bonne réponse, pour ne pas traîner une erreur
   step(){const k=++S.step,s=solution(rng(S.id));S.sel=Object.fromEntries(Object.entries(s).filter(([,v])=>v<k));S.act=k;S.res=null;S.sol=false;undo=[];draw(true)},
   grade(v){
@@ -455,7 +475,7 @@ const A={
   store(){
     const shown=JSON.stringify(myCard().ranges),f=S.f,L=f.acts,bad=L.flatMap(a=>parse(a.h).bad),say=m=>{$('#bad').textContent=m;$('#bad').scrollIntoView({block:'center'})};
     if(bad.length)return say('Notation non reconnue : '+bad.join(', '));
-    const A2=L.map((a,k)=>({n:L.length>1?a.n.trim():'',h:owned(S.sel,k)})),empty=A2.findIndex(a=>!a.h.length);
+    const A2=L.map((a,k)=>({n:a.n.trim(),h:owned(S.sel,k)})),empty=A2.findIndex(a=>!a.h.length);
     if(empty>=0)return say(L.length>1?'« '+(A2[empty].n||'Action '+(empty+1))+' » n’a aucune main : peins-la ou retire-la.':'La range est vide.');
     if(L.length>1&&(A2.some(a=>!a.n)||new Set(A2.map(a=>a.n.toLowerCase())).size<L.length))return say('Donne un nom différent à chaque action.');
     if(!f.name.trim()){toast('Donne un nom à cette range');return $('#f-name').focus()}
