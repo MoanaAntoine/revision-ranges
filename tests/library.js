@@ -1,0 +1,17 @@
+// Librairie : une position à toutes les profondeurs, et les ranges qui ne sont pas des opens
+const {chromium,devices}=require('playwright'),A=require('assert'),O=process.env.OUT;
+(async()=>{const b=await chromium.launch(),errs=[],p=await(await b.newContext({...devices['Pixel 7']})).newPage();p.on('pageerror',e=>errs.push(e.message));const t=x=>p.tap(x),txt=x=>p.textContent(x),n=x=>p.locator(x).count(),c=h=>p.getAttribute(`.g [data-h="${h}"]`,'class');
+await p.goto('http://localhost:8124/docs/');await t('nav >> text=Librairie');A.match(await txt('#app'),/pas encore/);
+await t('nav >> text=Ranges');await t('text=Importer, sauvegarder');
+await p.fill('#bulk',['Opens | Opens 100 bb | LJ = 55+, A2s+, KTs+, AJo+ > HJ = 44+, K8s+, ATo+ > CO = 22+, K5s+, Q8s+, T8s+, 76s, A8o+ > BU = K2s+, Q4s+, J7s+, 65s, 54s, A2o+, K9o+, QTo+','Opens | Opens 40 bb | LJ = 66+, A5s+, KTs+, ATo+ > HJ = 55+, A2s+, K9s+, KJo+ > CO = 33+, K7s+, Q9s+, A7o+ > BU = 22+, K3s+, Q7s+, J8s+, A2o+, K7o+, Q9o+','Opens | Opens 20 bb | LJ = 77+, A8s+, AJo+ > HJ = 66+, A5s+, ATo+ > CO = 44+, A2s+, A8o+ > BU = 22+, K8s+, A2o+, K5o+, Q8o+','Opens | Sans chiffre | LJ = AA > BU = KK','Opens | Open SB 100 bb | 22+','Défense BB | BB vs BTN | 3-bet = TT+ / Call = 99-22'].join('\n'));await t('[data-a=import]');const before=await p.evaluate(()=>localStorage['ranges-v1']);
+await t('nav >> text=Librairie');await t('.pick >> text=BU');await t('text=Une position');A.equal(await txt('.chips [aria-pressed=true]'),'BU'); // position gardée
+A.deepEqual(await p.locator('.pick button').allTextContents(),['Toutes','100 bb','40 bb','20 bb']);A.deepEqual(await p.locator('.share b:first-child').allTextContents(),['100 bb','40 bb','20 bb']);
+A.match(await c('AA'),/a0/);A.match(await c('K5o'),/band/);A.match(await c('54s'),/band/);A(!/band|a0/.test(await c('72o')));A.match(await txt('.sec'),/sans profondeur dans leur nom/);
+await p.screenshot({path:O+'/l0.png'});await p.locator('.g').screenshot({path:O+'/l2.png'});
+await t('.g [data-h="K7o"]');A.match(await txt('.read'),/K7o : ouverte à 40 et 20 bb, fold à 100 bb\./);await t('.g [data-h="AA"]');A.match(await txt('.read'),/ouverte à toutes/);await t('.g [data-h="72o"]');A.match(await txt('.read'),/fold à toutes/);
+await t('.pick >> text=20 bb');A.equal(await n('.g .band'),0);A.match(await c('K5o'),/a3/);A(!/ on/.test(await c('54s')));A.match(await txt('.sec'),/BU ouvre .* à 20 bb.*En plus de 40 bb :.*K6o-K5o.*En moins :.*K7s-K3s/s);await p.screenshot({path:O+'/l1.png'});
+await t('text=Toutes les positions à 20 bb');A.equal(await txt('.chips [aria-pressed=true]'),'20 bb');A.equal(await txt('.pick [aria-pressed=true]'),'BU');
+await t('text=Autres ranges');A.deepEqual((await p.locator('#more-id option').allTextContents()).sort(),['BB vs BTN','Open SB 100 bb']);await p.selectOption('#more-id',{label:'BB vs BTN'});await t('.g [data-h="99"]');A.match(await txt('.read'),/99 : Call/);await p.screenshot({path:O+'/l3.png'});
+A.equal(await p.evaluate(()=>localStorage['ranges-v1']),before);
+await p.setViewportSize({width:360,height:640});for(const m of['Une position','Une profondeur','Autres ranges']){await t('text='+m);A(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('nav button,.seg button')].every(b=>b.scrollWidth<=b.clientWidth+1)),m)}
+console.log('library OK',errs);await b.close();if(errs.length)process.exit(1)})().catch(e=>{console.error(e);process.exit(1)})

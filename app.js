@@ -216,6 +216,7 @@ const trial=(h,first)=>{
   else if(h){if(first)drag.val=drag.now[h]!==S.act;if(drag.val)drag.now[h]=S.act;else if(drag.now[h]===S.act)delete drag.now[h]}
   paint(drag.now,h);
 };
+app.addEventListener('change',e=>{if(e.target.id==='more-id'){book.r=e.target.value;book.h='';draw()}});
 app.addEventListener('pointerdown',e=>{const b=e.target.closest('.g:not(.ro) button');if(!b||drag||e.button)return;drag={id:e.pointerId,now:{...S.sel},h:b.dataset.h};trial(drag.h,true)});
 addEventListener('pointermove',e=>{if(drag?.id!==e.pointerId)return;const h=cell(e);if(h!==drag.h){drag.h=h;trial(h)}});
 addEventListener('pointerup',e=>{if(drag?.id!==e.pointerId)return;const s=drag.now,chg=!same(s,S.sel);drag=null;chg?setSel(s):paint(S.sel)});
@@ -231,7 +232,45 @@ const hint=()=>(S.mode==='b'?'Touche la main la plus faible : tout se remplit au
 
 /* ---------- Écrans ---------- */
 // Dernière table consultée, gardée quand on change d'onglet
-let book={id:'',k:-1,h:''};
+// m : '' = une profondeur, toutes les positions ; 'pos' = une position, toutes les profondeurs ; 'more' = autres ranges
+let book={m:'',id:'',k:-1,h:'',p:'',d:'',r:''};
+const isOpen=r=>r.seq||!['','SB','BB'].includes(openPos(r));
+const shelf=()=>ranges().map(r=>({...r,cat:r.cat||'',acts:acts(r)}));
+const libHead=()=>`<h1>Librairie</h1><div class="seg" role="group" aria-label="Que consulter">${[['','Une profondeur'],['pos','Une position'],['more','Autres ranges']].map(([v,t])=>`<button data-a="shelf" data-v="${v}" aria-pressed="${book.m===v}">${t}</button>`).join('')}</div>`;
+const felt=x=>`<div class="felt"><div class="in" style="display:grid;gap:12px">${libHead()}${x}</div></div>`;
+const markOn=g=>g.replace(`data-h="${book.h}"`,`data-h="${book.h}" data-on`);
+const chips=(L,on,a,name)=>`<div class="chips" role="group" aria-label="${name}">${L.map(([v,t])=>`<button data-a="${a}" data-v="${esc(v)}" aria-pressed="${v===on}">${esc(t)}</button>`).join('')}</div>`;
+const list=L=>L.length<2?L.join(''):L.slice(0,-1).join(', ')+' et '+L.at(-1);
+// Une position, toutes les profondeurs. Rien n'oblige ces ranges à s'emboîter : une main qui varie
+// garde une case claire, avec une bande où chaque profondeur a toujours la même place
+function byDepth(T){
+  const E=T.filter(e=>e.d),P=[...new Map(E.flatMap(e=>e.pos).sort((a,b)=>a.at-b.at).map(p=>[p.n,p])).keys()],lost=T.length-E.length;
+  const hint=lost?'<p>Les tables sans profondeur dans leur nom ne sont pas comptées ici.</p>':'';
+  if(!P.length)return felt('<p>Choisis une position et compare ses opens selon la profondeur. Il te faut au moins une range d’ouverture avec sa profondeur dans le nom, par exemple « Opens 75 bb ».</p><button class="go" data-a="io">Importer une image</button>')+(hint?`<div class="in sec">${hint}</div>`:'');
+  const p=P.includes(book.p)?book.p:P[0],D=E.filter(e=>e.pos.some(x=>x.n===p)).map((e,i)=>({key:e.key,d:e.d,label:e.label,c:COL[1+i%7],i:1+i%7,h:e.pos.find(x=>x.n===p).h}));
+  const k=D.findIndex(x=>x.key===book.d),n=D.length,every=HANDS.filter(h=>D.every(x=>x.h.includes(h))),h=book.h,by=D.filter(x=>x.h.includes(h)),no=D.filter(x=>!x.h.includes(h)),dl=L=>list(L.map(x=>x.d))+' bb';
+  const cells=HANDS.map((x,i)=>{
+    const on=D.filter(y=>y.h.includes(x)),all=on.length===n,own=k>=0&&D[k].h.includes(x),part=k<0&&on.length&&!all;
+    const band=part?` style="background:linear-gradient(90deg,${D.map((y,j)=>`${y.h.includes(x)?y.c:'#fff'} ${j*100/n}% ${(j+1)*100/n}%`).join(',')}) bottom/100% 34% no-repeat,#fff"`:'';
+    const say=k>=0?own?'ouverte':'fold':all?'toutes les profondeurs':on.length?dl(on):'fold';
+    return`<button data-h="${x}" tabindex="${i?-1:0}" class="${cls(x,k<0?all?0:undefined:own?all?0:D[k].i:undefined)}${part?' band':''}"${band} aria-label="${x} ${say}">${x}</button>`}).join('');
+  const say=!h?'Touche une main pour voir à quelles profondeurs elle s’ouvre.':h+' : '+(!by.length?'fold':'ouverte')+(!by.length||!no.length?n>1?' à toutes les profondeurs':' à '+D[0].label:' à '+dl(by)+', fold à '+dl(no))+'.';
+  const q=k>0?D[k-1]:null,more=q?D[k].h.filter(x=>!q.h.includes(x)):[],less=q?q.h.filter(x=>!D[k].h.includes(x)):[];
+  return felt(`${chips(P.map(x=>[x,x]),p,'bpos','Position')}
+  <div class="pick"><div class="seg${n>4?' many':''}" role="group" aria-label="Profondeur"><button data-a="bdepth" data-v="" style="--c:${COL[0]}" aria-pressed="${k<0}">Toutes</button>${D.map((x,i)=>`<button data-a="bdepth" data-v="${esc(x.key)}" style="--c:${x.c}" aria-pressed="${i===k}">${esc(x.label)}</button>`).join('')}</div></div>
+  <div style="margin-inline:-12px">${markOn(`<div class="g ro" role="group" aria-label="Grille des 169 mains">${cells}</div>`)}</div><p class="read" role="status" style="min-height:0">${esc(say)}</p>`)+`
+  <div class="in sec">${n<2?`<p>${esc(p)} n’a qu’une profondeur pour l’instant. Ajoute une table à une autre profondeur pour comparer.</p>`:k<0?`<p>En bleu : ouverte à toutes les profondeurs. Bande de couleur en bas de la case : ouverte seulement à ces profondeurs, dans l’ordre des boutons.</p>`:''}${hint}
+  <h2>${k<0?esc(p)+' selon la profondeur':esc(p)+' ouvre '+pct(count(D[k].h))+' à '+esc(D[k].label)}</h2>
+  ${k<0?D.map(x=>`<button class="share" data-a="bdepth" data-v="${esc(x.key)}"><b>${esc(x.label)}</b><span><u style="width:${count(x.h)/13.26}%;background:${x.c}"></u></span><b>${pct(count(x.h))}</b></button>`).join('')+(n>1?`<p><b>À toutes les profondeurs (${pct(count(every))}) :</b> ${notation(every)||'aucune main'}</p>`:''):`<p>${notation(D[k].h)||'Aucune main'}</p>${q?`<p><b>En plus de ${esc(q.label)} :</b> ${notation(more)||'rien'}</p><p><b>En moins :</b> ${notation(less)||'rien'}</p>`:''}<button class="alt" data-a="shelfat" data-v="${esc(D[k].key+'|'+p)}">Toutes les positions à ${esc(D[k].label)}</button>`}</div>`;
+}
+// Défenses, 3-bets, SB… : tout ce qui n'est pas dans les tables d'ouverture
+function others(M){
+  if(!M.length)return felt('<p>Tes ranges qui ne sont pas des opens (défense, 3-bet, SB…) se consultent ici. Tu n’en as pas encore.</p><button class="go" data-a="io">Importer une image</button>');
+  const r=M.find(x=>x.id===book.r)||M[0],L=r.acts,sel=toSel(L.map(a=>a.h)),h=book.h,k=sel[h],C=[...new Set(M.map(x=>x.cat))].sort();
+  return felt(`<label>Range<select id="more-id">${C.map(c=>`<optgroup label="${esc(c||'Sans groupe')}">${M.filter(x=>x.cat===c).map(x=>`<option value="${esc(x.id)}"${x===r?' selected':''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>${r.ask?`<p>${esc(r.ask)}</p>`:''}
+  <div style="margin-inline:-12px">${markOn(grid(sel,L,{}))}</div><p class="read" role="status" style="min-height:0">${!h?'Touche une main pour voir son action.':h+' : '+(k===undefined?'hors de la range':esc(L[k].n||'dans la range'))+'.'}</p>`)+`
+  <div class="in sec"><h2>${esc(r.name)}</h2><p>${detail(L)}</p><div class="row"><button class="alt" data-a="train" data-v="${esc(r.id)}">M’entraîner sans noter</button><button class="alt" data-a="open" data-v="${esc(r.id)}">Voir la fiche</button></div></div>`;
+}
 const V={
 home(){
   const all=ranges(),Q=q(),n=Q.all.length,st=streak(),d=day(dayKey(Date.now()));
@@ -275,16 +314,19 @@ img(){
 io(){return`<div class="felt"><div class="in"><div class="top" style="margin-top:-12px"><button data-a="tab" data-v="lib">Retour</button></div><h1>Importer, sauvegarder</h1></div></div><div class="in sec"><h2>Depuis une image</h2><p>Une capture d’écran de ta table de range : l’app la préremplit, tu vérifies et tu enregistres. L’image reste sur ton appareil.</p><label class="pickfile main">Choisir une image<input type="file" id="photo" accept="image/*"></label><h2>Sauvegarde complète</h2><p>Tes ranges et toute ta progression.${solo?' Elles n’existent que sur cet appareil : garde une copie ailleurs, par exemple dans ton Drive.':''}</p>${solo?'<button class="alt" data-a="file">Enregistrer un fichier</button>':''}<button class="alt" data-a="full">Copier la sauvegarde complète</button><label class="pickfile">Restaurer un fichier<input type="file" id="restore" accept=".json,.txt,application/json,text/plain"></label><p><small>Pour restaurer une sauvegarde copiée, colle-la dans le champ ci-dessous. Restaurer n’efface rien : l’app garde la version la plus avancée de chaque range.</small></p>
   <h2>Importer du texte</h2><label>Une range par ligne <small>Groupe | Nom | Notation, avec une situation facultative à la fin. Plusieurs actions : 3-bet = QQ+, AK / Call = JJ-22. Positions successives : LJ = 55+ &gt; HJ = 22+</small><textarea id="bulk" rows="9" spellcheck="false" placeholder="Défense BB | 3-bet vs BTN | TT+, AJs+, A5s-A4s, AQo+ | BTN ouvre 2,5 bb. Que 3-bettes-tu ?">${esc(S.bulk)}</textarea></label><p id="bad" class="err" role="status"></p><button class="go" data-a="import">Importer</button><button class="alt" data-a="demo">Ajouter l’exemple BB vs BTN (3-bet, call)</button><button class="alt" data-a="copy">Copier mes ranges en texte</button><p><small>Cette copie sert à envoyer tes ranges à quelqu’un. Elle ne contient pas ta progression.</small></p></div>`},
 opens(){
-  const T=openBook(ranges().map(r=>({...r,cat:r.cat||'',acts:acts(r)}))),e=T.find(x=>x.key===book.id)||T[0];
-  if(!e)return`<div class="felt"><div class="in" style="display:grid;gap:14px"><h1>Tables d’ouverture</h1><p>Choisis une profondeur et vois les opens de toutes les positions sur une même table. Tu n’en as pas encore.</p><button class="go" data-a="io">Importer une image</button><button class="alt" data-a="newseq">Créer une table à la main</button></div></div>`;
+  const A=shelf(),T=openBook(A);
+  if(!A.length)return`<div class="felt"><div class="in" style="display:grid;gap:14px"><h1>Librairie</h1><p>Consulte ici tes ranges sans être noté : les opens par profondeur ou par position, et toutes les autres. Tu n’en as pas encore.</p><button class="go" data-a="io">Importer une image</button><button class="alt" data-a="newseq">Créer une table à la main</button></div></div>`;
+  if(book.m==='pos')return byDepth(T);
+  if(book.m==='more')return others(A.filter(r=>!isOpen(r)));
+  const e=T.find(x=>x.key===book.id)||T[0];
+  if(!e)return felt('<p>Choisis une profondeur et vois les opens de toutes les positions sur une même table. Tu n’en as pas encore.</p><button class="go" data-a="io">Importer une image</button><button class="alt" data-a="newseq">Créer une table à la main</button>');
   const L=e.pos,k=book.k<L.length?book.k:-1,h=book.h,first=x=>L.findIndex(p=>p.h.includes(x)),part=p=>pct(count(p.h));
   const sel=Object.fromEntries((k<0?HANDS:L[k].h).map(x=>[x,first(x)]).filter(([,v])=>v>=0)),by=L.filter(p=>p.h.includes(h)),names=by.map(p=>p.n).join(', ');
   const say=!h?'Touche une main pour savoir qui l’ouvre.':h+' : '+(!by.length?'fold à toutes les positions':by.length===L.length?'ouverte à toutes les positions':by.length===1?'ouverte seulement en '+names:by[0]===L[L.length-by.length]?'ouverte à partir de '+by[0].n+' ('+names+')':'ouverte en '+names)+'.';
   const more=k>0?L[k].h.filter(x=>!L[k-1].h.includes(x)):[],less=k>0?L[k-1].h.filter(x=>!L[k].h.includes(x)):[],one=e.src.length===1&&e.src[0];
-  return`<div class="felt"><div class="in" style="display:grid;gap:12px"><h1>Tables d’ouverture</h1>
-  ${T.length>1?`<div class="chips" role="group" aria-label="Profondeur">${T.map(x=>`<button data-a="book" data-v="${esc(x.key)}" aria-pressed="${x===e}">${esc(x.label)}</button>`).join('')}</div>`:`<h2>${esc(e.label)}</h2>`}
+  return felt(`${T.length>1?chips(T.map(x=>[x.key,x.label]),e.key,'book','Profondeur'):`<h2>${esc(e.label)}</h2>`}
   <div class="pick"><div class="seg${L.length>4?' many':''}" role="group" aria-label="Position"><button data-a="pos" data-v="-1" style="--c:#fff" class="every" aria-pressed="${k<0}">Toutes</button>${L.map((a,i)=>`<button data-a="pos" data-v="${i}" style="--c:${COL[i]}" aria-pressed="${i===k}">${esc(a.n)}</button>`).join('')}</div></div>
-  <div style="margin-inline:-12px">${grid(sel,L,{}).replace(`data-h="${h}"`,`data-h="${h}" data-on`)}</div><p class="read" role="status" style="min-height:0">${esc(say)}</p></div></div>
+  <div style="margin-inline:-12px">${markOn(grid(sel,L,{}))}</div><p class="read" role="status" style="min-height:0">${esc(say)}</p>`)+`
   <div class="in sec">${e.d?'':e.key==='?'?'<p>Ajoute la profondeur dans le nom de ces ranges, par exemple « Open CO 75 bb », pour les classer.</p>':`<label>Profondeur de cette table, en bb<span class="row"><input id="depth" type="number" inputmode="numeric" min="5" max="999" placeholder="75"><button class="alt" data-a="depth" data-v="${esc(one.id)}">Classer</button></span></label>`}
   <h2>${k<0?'Mains jouées par position':esc(L[k].n)+' ouvre '+part(L[k])}</h2>${k<0?L.map((a,i)=>`<button class="share" data-a="pos" data-v="${i}"><b>${esc(a.n)}</b><span><u style="width:${count(a.h)/13.26}%;background:${COL[i]}"></u></span><b>${part(a)}</b></button>`).join(''):`<p>${notation(L[k].h)||'Aucune main'}</p>${more.length?`<p><b>En plus de ${esc(L[k-1].n)} :</b> ${notation(more)}</p>`:''}${less.length?`<p><b>En moins :</b> ${notation(less)}</p>`:''}`}
   ${e.clash.length?`<p>Tu as plusieurs ranges différentes pour ${esc(e.clash.join(', '))} à cette profondeur. La plus récente est affichée.</p>`:''}
@@ -309,7 +351,7 @@ function draw(top){
   app.innerHTML=V[S.view]();sure=null;
   const full=S.view==='quiz';app.classList.toggle('full',full);nav.hidden=full;
   const cur={show:S.guest?'pals':'lib',edit:'lib',io:'lib',img:'lib'}[S.view]||S.view;
-  nav.innerHTML='<div class="in">'+[['home','Réviser'],['lib','Ranges'],['opens','Opens'],...(solo?[]:[['pals','Amis']]),['stats','Progrès']].map(([v,t])=>`<button data-a="tab" data-v="${v}"${v===cur?' aria-current="page"':''}>${t}</button>`).join('')+'</div>';
+  nav.innerHTML='<div class="in">'+[['home','Réviser'],['lib','Ranges'],['opens','Librairie'],...(solo?[]:[['pals','Amis']]),['stats','Progrès']].map(([v,t])=>`<button data-a="tab" data-v="${v}"${v===cur?' aria-current="page"':''}>${t}</button>`).join('')+'</div>';
   if(S.view==='img')frame();if(S.sel&&!S.res)read(S.sel);if(top)scrollTo(0,0);
 }
 const to=(view,x={})=>{S={mode:S.mode,view,...x};undo=[];$('#toast').textContent='';draw(true)};
@@ -334,9 +376,16 @@ const A={
   update(){const r=store[S.id],t=newer(r);if(t)put(S.id,{...r,cat:t.cat,name:t.name,ask:t.ask,seq:!!t.seq,h:t.h,acts:t.acts});draw(true);toast('Range à jour, ta progression est gardée')},
   pub(){const r=store[S.id];put(S.id,{...r,pub:!r.pub});draw();toast(r.pub?'Range retirée du partage':'Range partagée');publish()},
   puball(){ranges().filter(r=>!r.from&&!r.pub).forEach(r=>put(r.id,{...store[r.id],pub:true}));draw();toast('Ranges partagées');publish()},
-  book(v){book={id:v,k:-1,h:''};draw()},pos(v){book.k=+v;draw()},train:v=>ask(v,true),
+  book(v){book={...book,id:v,k:-1,h:''};draw()},
+  // En changeant de vue, on garde la position et la profondeur regardées
+  shelf(v){
+    const T=openBook(shelf()),e=T.find(x=>x.key===book.id)||T[0];
+    if(v==='pos'&&!book.m&&e){if(e.pos[book.k])book.p=e.pos[book.k].n;book.d=''}
+    book.m=v;draw()},
+  shelfat(v){const[id,p]=v.split('|'),e=openBook(shelf()).find(x=>x.key===id);book={...book,m:'',id,k:e?e.pos.findIndex(x=>x.n===p):-1};draw(true)},
+  bpos(v){book.p=v;book.d='';draw()},bdepth(v){book.d=v;draw()},pos(v){book.k=+v;draw()},train:v=>ask(v,true),
   depth(id){const n=+$('#depth').value;if(!(n>=5&&n<=999))return toast('Indique une profondeur entre 5 et 999 bb');
-    const r=store[id];put(id,{...r,name:r.name.slice(0,72)+' '+n+' bb'});book={id:'d'+n,k:-1,h:''};draw(true)},
+    const r=store[id];put(id,{...r,name:r.name.slice(0,72)+' '+n+' bb'});book={...book,id:'d'+n,k:-1,h:''};draw(true)},
   fill(v){const[d,l]=v.split('|'),P=l.split(',');to('edit',{sel:{},act:0,f:{name:'Open'+(P.length>1?'s':'')+' '+P[0]+(P.length>1?' à '+P.at(-1):'')+' '+d+' bb',ask:'',cat:'Opens',pub:!!store.set?.pub,seq:P.length>1,acts:P.map(n=>({n:P.length>1?n:'',h:''}))}})},
   newseq:()=>to('edit',{sel:{},act:0,f:{name:'',ask:'',cat:'Opens',pub:!!store.set?.pub,seq:true,acts:[{n:'LJ',h:''},{n:'HJ',h:''}]}}),
   mode(v){S.mode=v||(S.mode==='b'?'m':'b');if($('#swapmode'))$('#swapmode').textContent=modeName();document.querySelectorAll('[data-a=mode][aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));$('#hint').textContent=hint()},
