@@ -195,3 +195,60 @@ function queue(cards,now,newLeft){
   const ahead=L.filter(c=>c.s.due>now&&c.s.due<=now+20*MIN);
   return{learn,rev,fresh,ahead,all:[...learn,...rev,...fresh,...ahead]};
 }
+
+/* ---------- Simulateur : déroulé d'un coup, montants en bb ---------- */
+const SEAT=['LJ','HJ','CO','BU','SB','BB'],STREET=['Préflop','Flop','Turn','River'],NCARD=[0,3,4,5];
+const r2=x=>Math.round(x*100)/100,bb=x=>String(r2(x)).replace('.',',');
+// Rejoue tout le coup depuis le début : rien n'est calculé ailleurs, donc défaire = retirer la dernière action
+function playHand(H){
+  const seats=[H.me,...H.vs],live=new Set(seats),all=new Set(),inv={},log=[[],[],[],[]],pots=[];
+  let s=0,put={SB:.5,BB:1},bet=1,acted=new Set(),last=-1,rise=0,pot=r2(1.5+H.ante),end='',win='';
+  const order=()=>s?[...SEAT.slice(4),...SEAT.slice(0,4)]:SEAT,rem=p=>r2(H.stack-(inv[p]||0)-(put[p]||0));
+  const turn=()=>{
+    if(end)return'';const L=order(),can=[...live].filter(p=>!all.has(p));
+    for(let i=1;i<=6;i++){const p=L[(last+i+6)%6];if(live.has(p)&&!all.has(p)&&((put[p]||0)<bet||(!acted.has(p)&&can.length>1)))return p}
+    return'';
+  };
+  // Tour de mises terminé : fin du coup, ou rue suivante dès que ses cartes sont là
+  const settle=()=>{
+    while(!end&&(live.size<2||!turn())){
+      if(live.size<2){win=[...live][0];const v=Object.entries(put).filter(([p])=>p!==win).map(x=>x[1]);pot=r2(pot-Math.max(0,(put[win]||0)-Math.max(0,...v)));pots[s]=pot;end='win';return}
+      pots[s]=pot;
+      if(s===3){end='show';return}
+      if(H.board.length<NCARD[s+1])return;
+      for(const p in put)inv[p]=r2((inv[p]||0)+put[p]);
+      s++;put={};bet=0;acted=new Set();last=-1;rise=0;
+    }
+  };
+  settle();let used=0;
+  for(const a of H.acts){
+    const p=turn();if(!p||p!==a.p)break;
+    const was=put[p]||0,cap=r2(was+rem(p));let t;
+    if(a.a==='f'){live.delete(p);t='fold'}
+    else if(a.a==='c'){
+      const to=Math.min(bet,cap);
+      t=bet===was?'check':s||rise?'call '+bb(to):'limp';
+      put[p]=to;pot=r2(pot+to-was);if(to>=cap&&to>was){all.add(p);t='call all-in '+bb(to)}
+    }else{
+      const to=Math.min(r2(a.to),cap);if(!(to>bet))break;
+      t=to>=cap?'all-in '+bb(to):s?(bet?'relance à '+bb(to):'mise '+bb(to)+' ('+Math.round((to-was)/pot*100)+' % du pot)'):rise?(rise+2)+'-bet '+bb(to):'open '+bb(to);
+      pot=r2(pot+to-was);put[p]=to;bet=to;rise++;acted=new Set();if(to>=cap)all.add(p);
+    }
+    acted.add(p);last=order().indexOf(p);log[s].push({p,t});used++;settle();
+  }
+  const p=turn(),was=put[p]||0;
+  return{s,pot,pots,log,put,bet,rise,live,all,end,win,used,turn:p,rem,need:!end&&!p?NCARD[s+1]:0,call:p?r2(Math.min(bet-was,rem(p))):0,cap:p?r2(was+rem(p)):0};
+}
+// Tailles proposées : [libellé, total à mettre]
+function sizes(P){
+  const t=x=>Math.round(x*10)/10,x=n=>String(n).replace('.',',');
+  const L=P.s?P.bet?[2.5,3,4].map(m=>['×'+x(m),t(P.bet*m)]):[25,33,50,75,100,150].map(q=>[q+' %',t(P.pot*q/100)]):P.rise?[2.5,3,3.5,4].map(m=>['×'+x(m),t(P.bet*m)]):[2,2.2,2.5,3,4].map(v=>['',v]);
+  return L.filter(([,v])=>v>P.bet&&v<P.cap);
+}
+// Combos encore possibles une fois les cartes du board retirées
+function left(h,dead){
+  const has=(r,s)=>!dead.includes(r+s),S=[...'shdc'],a=S.filter(s=>has(h[0],s)),b=S.filter(s=>has(h[1],s)),both=a.filter(s=>b.includes(s)).length;
+  return h.length===2?a.length*(a.length-1)/2:h[2]==='s'?both:a.length*b.length-both;
+}
+// Range de l'adversaire sur une rue : la sienne, sinon celle de la rue d'avant
+const rangeAt=(H,p,s)=>{for(;s>=0;s--){const x=H.r[p]?.[s];if(x!==undefined)return x?x.split(' '):[]}return[]};

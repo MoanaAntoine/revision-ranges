@@ -32,6 +32,21 @@ for(const t of ['55+, A2s+, K9s+, QTs+, JTs, T9s, 98s, ATo+, KJo+','44+, A2s+, K
 eq(tints(['Raise','Call','All-in'],'').join(),'8,9,10');eq(tints(['3-bet','4-bet','Shove'],'').join(),'8,0,10');eq(tints([''],'Open CO',true).join(),'8');eq(tints([''],'BB call vs BU').join(),'9');eq(tints([''],'Mémo').join(),'0');
 {const c=checkMove({AA:0,KK:1,'22':0},{AA:0,KK:0,'33':0},{AA:0,QQ:0});eq([c.ok,c.swap,c.extra,c.miss].map(x=>x.join()).join('|'),'QQ|KK|22|33');eq(c.score,25);eq(checkMove({AA:0},{AA:0},{AA:0}).score,100)}
 {const n0=1e12,C=[['a','review',n0+5],['b','new',0],['c','review',n0-5],['d','learn',n0-1]].map(([id,st,due])=>({id,s:{st,due}}));eq(runOrder(C,n0,()=>.5).join(),'c,d,b,a');eq(early(C[0].s,n0),true);eq(early(C[1].s,n0),false);eq(early(C[2].s,n0),false)}
+{const H=(o,acts=[],board=[])=>playHand({me:'CO',vs:['BB'],stack:100,ante:1,board,...o,acts:acts.map(x=>{const[p,a]=x.split(':');return{p,a:a[0],...(a[1]?{to:+a.slice(1)}:{})}})}),F=['As','Kd','7h'];
+let P=H({});eq([P.turn,P.pot,P.call,P.cap].join(),'CO,2.5,1,100');
+P=H({},['CO:r2.5']);eq([P.turn,P.pot,P.call].join(),'BB,5,1.5');
+P=H({},['CO:r2.5','BB:c']);eq([P.turn,P.pot,P.need,P.pots[0]].join(),',6.5,3,6.5');
+P=H({},['CO:r2.5','BB:c'],F);eq([P.s,P.turn,P.call,P.rem('BB')].join(),'1,BB,0,97.5');
+P=H({},['CO:r2.5','BB:c','BB:c','CO:r3.3','BB:r10','CO:c'],F);eq([P.pot,P.need,P.log[1].map(a=>a.t).join('/')].join('|'),'26.5|4|check/mise 3,3 (51 % du pot)/relance à 10/call 10');
+P=H({},['CO:r2.5','BB:r9','CO:r22','BB:f']);eq([P.end,P.win,P.pot,P.log[0].map(a=>a.t).join('/')].join('|'),'win|CO|19.5|open 2,5/3-bet 9/4-bet 22/fold');
+P=H({me:'SB'},['SB:c']);eq([P.turn,P.call,P.pot].join(),'BB,0,3');P=H({me:'SB'},['SB:c','BB:c'],F);eq([P.turn,P.pot].join(),'SB,3');
+P=H({me:'BB',vs:['CO','BU']},['CO:r2.5','BU:c','BB:c','BB:c','CO:c','BU:r4','BB:f'],F);eq([P.turn,P.pot,P.call].join(),'CO,13,4');
+P=H({stack:20},['CO:r20','BB:c']);eq([P.turn,P.need,P.pot].join(),',3,41.5');P=H({stack:20},['CO:r20','BB:c'],[...F,'2c','3c']);eq([P.end,P.s,P.pot].join(),'show,3,41.5');
+P=H({me:'BU',vs:['SB','BB'],stack:20},['BU:r20','SB:f']);eq([P.turn,P.call,P.pot].join(),'BB,19,22.5');
+P=H({},['BB:c','CO:c']);eq(P.used,0);P=H({},['CO:r2.5','BB:c','BB:c','CO:c','BB:c','CO:c','BB:r5','CO:f'],[...F,'2c','3c']);eq([P.end,P.win,P.pot].join(),'win,BB,6.5');
+eq(sizes(H({})).length,5);eq(sizes(H({},['CO:r2.5','BB:c'],F)).map(x=>x[1]).join(),'1.6,2.1,3.3,4.9,6.5,9.8');
+eq(left('AA',F),3);eq(left('AKs',F),2);eq(left('AKo',F),7);eq(left('QQ',F),6);eq(left('T9o',[]),12);eq(HANDS.reduce((a,h)=>a+left(h,F),0),49*48/2);
+const G={r:{BB:{0:'AA KK',2:''}}};eq(rangeAt(G,'BB',1).join(),'AA,KK');eq(rangeAt(G,'BB',3).length,0);eq(rangeAt(G,'CO',0).length,0)}
 for(const[n,d]of[['Opens 75 BB','75'],['LJ 20-25bb','20-25'],['open 2,5 bb à 40 bb','40'],['open 2.5bb',''],['SB vs BB','']])eq(depthOf({name:n}),d);
 const sr=(name,h,cat='')=>({id:name,name,cat,t:1,acts:[{n:'',h}]});
 for(const[n,p]of[['Open CO 75 bb','CO'],['UTG 100bb','UTG'],['RFI UTG+1','UTG+1'],['BTN 75bb','BU'],['BB vs open CO',''],['HJ 3-bet',''],['CO mémo','']])eq(openPos(sr(n,[])),p);

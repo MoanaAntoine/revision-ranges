@@ -39,7 +39,7 @@ input,textarea,select{width:100%;min-height:46px;border:1px solid var(--dim);bor
 textarea{resize:vertical;min-height:84px}
 label{display:grid;gap:5px;font-weight:600}small{font-size:14px;color:var(--dim);font-weight:400}
 nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--rule);padding-bottom:env(safe-area-inset-bottom,0px)}
-nav .in{display:flex;padding:0}nav button{flex:1;padding-inline:2px;font-size:15px;min-height:58px;border-radius:0;color:var(--dim);border-top:3px solid transparent}
+nav .in{display:flex;padding:0}nav button{flex:1 1 auto;padding-inline:1px;font-size:14px;min-height:58px;border-radius:0;color:var(--dim);border-top:3px solid transparent}
 nav [aria-current]{color:var(--link);border-color:var(--red)}
 .foot{position:sticky;bottom:0;margin-top:auto;background:var(--felt);padding-block:8px calc(10px + env(safe-area-inset-bottom,0px));z-index:2}
 /* grille */
@@ -75,6 +75,28 @@ nav [aria-current]{color:var(--link);border-color:var(--red)}
 .bars{display:flex;align-items:end;gap:4px;height:130px}.bars div{flex:1;text-align:center;font-size:13px;color:var(--dim)}.bars u{display:block;background:var(--felt);min-height:2px;border-radius:3px 3px 0 0}:root[data-theme=dark] .bars u{background:#4d84ec}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .bars u{background:#4d84ec}}
 .err{color:var(--redtxt);font-weight:600}
+/* simulateur */
+.sim .in{display:grid;gap:12px;padding-top:0}.felt.sim{padding-top:8px}
+.scene{display:grid;grid-template-columns:minmax(0,46fr) minmax(0,54fr);gap:12px;align-items:start}
+.tbl{position:relative;aspect-ratio:1.16;width:100%;max-width:250px;margin:auto}.tbl.set{max-width:330px}
+.oval{position:absolute;inset:17% 13%;border-radius:999px;background:var(--felt2);border:2px solid #d5e0f7}
+.pot{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font-size:14px;line-height:1.1;pointer-events:none}.pot b{display:block;color:#fff;font:700 27px/1 "Barlow Condensed","Arial Narrow",sans-serif}
+.seat{position:absolute;width:44px;height:44px;margin:-22px;padding:0;border-radius:50%;display:grid;place-content:center;text-align:center;line-height:1;font:700 16px/1 "Barlow Condensed","Arial Narrow",sans-serif;background:var(--felt);border:2px solid #8fa9dc;color:#d5e0f7}
+.set .seat{width:58px;height:58px;margin:-29px;font-size:20px}.seat small{display:block;font:600 13px/1 "Barlow Condensed","Arial Narrow",sans-serif;color:inherit}
+.seat:disabled{opacity:1}.seat.vs{background:#fff;color:#123f94;border-color:#fff}.seat.me{background:var(--red);color:#fff;border-color:#fff}.seat.out{opacity:.45}.seat.now{box-shadow:0 0 0 4px var(--gold)}
+.seat u{position:absolute;right:-7px;top:-5px;width:19px;height:19px;border-radius:50%;background:var(--gold);color:#121826;font-size:13px;line-height:19px;text-decoration:none}
+.k0{left:50%;top:84%}.k1{left:14%;top:67%}.k2{left:14%;top:33%}.k3{left:50%;top:16%}.k4{left:86%;top:33%}.k5{left:86%;top:67%}
+.story{display:grid;gap:4px}.story p{line-height:1.3}.story h3{display:flex;justify-content:space-between}.story em{font-style:normal}.story b,.log b{color:#fff;font-weight:600}
+.board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.card{padding:0;min-height:52px;border-radius:5px;border:1.5px solid #8fa9dc;font:700 21px/1 "Barlow Condensed","Arial Narrow",sans-serif;display:grid;place-content:center}.card:disabled{opacity:1}.card i,.deck52 i{font-style:normal;display:block;font-size:17px;line-height:1}.card.cur{border:2px dashed var(--gold)}
+.card[class*=s-],.deck52 button{background:#fff;border-color:#fff}.s-s{color:#121826}.s-h{color:#c81f33}.s-d{color:#1d5fd1}.s-c{color:#15803d}
+.deck52{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:3px;margin-inline:-10px}.deck52 button{padding:0;border-radius:4px;font:700 18px/1 "Barlow Condensed","Arial Narrow",sans-serif}.deck52 button:disabled{opacity:.25}
+.log{display:grid;gap:3px;border-block:1px solid #3a63b5;padding-block:8px}.log p{display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:8px;line-height:1.35}.log em{font-style:normal;font-weight:600;color:#fff;white-space:nowrap}
+.turn{display:grid;gap:8px}.felt .say{font:600 20px/1.2 "Barlow Condensed","Arial Narrow",sans-serif;color:#fff}.say small{color:#d5e0f7;font-family:Barlow,sans-serif}
+.acts{display:flex;gap:6px}.acts button{flex:1 1 0;padding:4px 2px;min-height:48px;background:#fff;color:#123f94;line-height:1.15}.acts small{display:block;font-size:13px;color:#525c70}.acts .ghost{background:var(--felt2);color:#fff}.acts.own input{flex:1.6 1 0}
+.whose{display:flex;gap:12px;align-items:center}.whose .seg{flex:1}.seg button:disabled{opacity:.4}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
+.g .was::after{content:"";position:absolute;inset:2px;border:1.5px dashed #6a7ea8;pointer-events:none}
 #toast{pointer-events:none;position:fixed;inset:auto 16px 84px;margin:auto;max-width:420px;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:8px;text-align:center;font-weight:600}#toast:empty{display:none}
 </style></head><body>
 <main id="app"><div class="felt"><div class="in"><h1>Révision de ranges</h1><p id="wait">Chargement de tes ranges…</p></div></div></main>

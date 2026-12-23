@@ -237,7 +237,7 @@ document.addEventListener('paste',e=>{const f=[...e.clipboardData?.files||[]].fi
 
 /* ---------- Grille ---------- */
 const label=(A,k)=>k===undefined?'fold':A[k]?.n||'sélectionnée';
-const cls=(h,k)=>(h[2]||'p')+(k===undefined?'':' on a'+k+(TN[k]===undefined?'':' t'+TN[k]))+(S.view==='edit'&&S.chk?.includes(h)?' chk':'');
+const cls=(h,k)=>(h[2]||'p')+(k===undefined?'':' on a'+k+(TN[k]===undefined?'':' t'+TN[k]))+(S.view==='edit'&&S.chk?.includes(h)?' chk':'')+(S.view==='sim'&&k===undefined&&S.was?.includes(h)?' was':'');
 const grid=(sel,A,res,sol)=>{
   const why={};['extra','miss','swap'].forEach(x=>res?.[x]?.forEach(h=>why[h]=x));
   return`<div class="g${res?' ro':''}" role="group" aria-label="Grille des 169 mains">${HANDS.map((h,i)=>{
@@ -247,15 +247,16 @@ const grid=(sel,A,res,sol)=>{
 const mini=(L,T=[])=>`<svg viewBox="0 0 13 13" aria-hidden="true">${L.map((l,k)=>{const s=new Set(l);return`<path fill="${COL[T[k]??k]}" d="${HANDS.map((x,i)=>s.has(x)?`M${i%13} ${i/13|0}h1v1h-1z`:'').join('')}"/>`}).join('')}</svg>`;
 const minis=r=>mini(acts(r).map(a=>a.h),tintOf(r));
 const chkText=()=>S.chk?.length?'À vérifier, couleurs mélangées dans la case : '+S.chk.join(', ')+'.':'';
-const isSeq=()=>!!(S.view==='edit'?S.f.seq:rng(S.id)?.seq);
-const curActs=()=>S.view==='edit'?S.f.acts:acts(rng(S.id));
+const isSeq=()=>S.view!=='sim'&&!!(S.view==='edit'?S.f.seq:rng(S.id)?.seq);
+const curActs=()=>S.view==='sim'?[{n:''}]:S.view==='edit'?S.f.acts:acts(rng(S.id));
 const paint=(sel,pre)=>{const A=curActs();document.querySelectorAll('.g button').forEach(b=>{const h=b.dataset.h;b.className=cls(h,sel[h])+(h===pre?' pre':'');b.setAttribute('aria-label',h+' '+label(A,sel[h]))});read(sel,pre)};
 const read=(sel,pre)=>{
   const e=$('#read'),A=curActs(),L=owned(sel,S.act);
-  if(e)e.textContent=(pre?pre+' · ':'')+(isSeq()?A[S.act].n+' '+pct(count(HANDS.filter(h=>sel[h]<=S.act)))+' · '+(S.act?'ajoute ':'')+(notation(L)||'aucune main'):(A.length>1?A[S.act].n+' ':'')+pct(count(L))+' · '+(notation(L)||(A.length>1?'aucune main':'range vide')));
+  if(e&&S.view==='sim'){const D=hand().board,n=L.reduce((a,h)=>a+left(h,D),0);e.textContent=(pre?pre+' · ':'')+(L.length?plural(n,'combo')+' · '+pct(count(L))+' · '+notation(L):'range vide')}
+  else if(e)e.textContent=(pre?pre+' · ':'')+(isSeq()?A[S.act].n+' '+pct(count(HANDS.filter(h=>sel[h]<=S.act)))+' · '+(S.act?'ajoute ':'')+(notation(L)||'aucune main'):(A.length>1?A[S.act].n+' ':'')+pct(count(L))+' · '+(notation(L)||(A.length>1?'aucune main':'range vide')));
   const u=$('#undo');if(u)u.disabled=!undo.length;
 };
-const setSel=(s,keep)=>{if(!keep)undo.push(S.sel);if(S.chk){S.chk=S.chk.filter(h=>s[h]===S.sel[h]);if($('#chk'))$('#chk').textContent=chkText()}S.sel=s;paint(s);if(S.view==='edit'){S.f.acts.forEach((a,k)=>{a.h=notation(owned(s,k));$('#a-h-'+k).value=a.h});$('#bad').textContent=''}};
+const setSel=(s,keep)=>{if(!keep)undo.push(S.sel);if(S.chk){S.chk=S.chk.filter(h=>s[h]===S.sel[h]);if($('#chk'))$('#chk').textContent=chkText()}S.sel=s;paint(s);if(S.view==='edit'){S.f.acts.forEach((a,k)=>{a.h=notation(owned(s,k));$('#a-h-'+k).value=a.h});$('#bad').textContent=''}if(S.view==='sim')simKeep(s)};
 let drag=null;
 const cell=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest?.('.g button')?.dataset.h;
 // Dans une range combinée, les positions déjà validées ne bougent plus
@@ -360,7 +361,49 @@ const chooser=all=>{
 };
 const runNext=()=>{run.todo=run.todo.filter(i=>store[i]);run.todo.length?ask(run.todo[0],false,true):to('fin')};
 const startRun=(L,label)=>{run={label,todo:runOrder(L,Date.now()),log:[]};runNext()};
+/* Simulateur : le coup en cours est gardé dans 'sim', privé comme le reste */
+const hand=()=>({k:'sim',on:false,me:'CO',vs:[],stack:100,ante:1,acts:[],board:[],r:{},...store.sim});
+const setHand=x=>put('sim',{...hand(),...x});
+const simKeep=s=>{const H=hand();setHand({r:{...H.r,[S.who]:{...H.r[S.who],[S.st]:owned(s).join(' ')}}})};
+const SUIT={s:'♠',h:'♥',d:'♦',c:'♣'},SNAME={s:'pique',h:'cœur',d:'carreau',c:'trèfle'},RNAME={A:'As',K:'Roi',Q:'Dame',J:'Valet',T:'10'};
+const cname=c=>(RNAME[c[0]]||c[0])+' de '+SNAME[c[1]];
+const card=(c,i,on,can)=>`<button class="card${c?' s-'+c[1]:''}${on?' cur':''}" data-a="slot" data-v="${i}"${can?'':' disabled'} aria-label="${['Flop 1','Flop 2','Flop 3','Turn','River'][i]} : ${c?cname(c):'vide'}">${c?`${c[0]}<i>${SUIT[c[1]]}</i>`:''}</button>`;
+// Ma place est toujours en bas, les autres suivent dans le sens du jeu
+const table=(H,P)=>{const at=SEAT.indexOf(H.me);
+  return`<div class="tbl${P?'':' set'}"><div class="oval"></div>${P?`<p class="pot">Pot<b>${bb(P.pot)}</b></p>`:''}${SEAT.map((p,j)=>{
+    const k=(j-at+6)%6,me=p===H.me,vs=H.vs.includes(p),out=P&&(me||vs)&&!P.live.has(p),m=P&&P.put[p];
+    return`<button class="seat k${k}${me?' me':vs?' vs':''}${out?' out':''}${P?.turn===p?' now':''}" data-a="seat" data-v="${p}"${me||P&&!vs?' disabled':''} aria-pressed="${me||vs}" aria-label="${p}${me?', toi':vs?', adversaire':''}${out?', couché':''}${m?', '+bb(m)+' bb':''}">${p}${m?`<small>${bb(m)}</small>`:''}${p==='BU'?'<u>D</u>':''}</button>`}).join('')}</div>`};
+const picker=(H,i)=>`<div class="deck52" role="group" aria-label="Choisir une carte">${['s','h','d','c'].flatMap(s=>[...R].map(r=>{const c=r+s;return`<button class="s-${s}" data-a="card" data-v="${c}"${H.board.includes(c)&&H.board[i]!==c?' disabled':''} aria-label="${cname(c)}">${r}<i>${SUIT[s]}</i></button>`})).join('')}</div>`;
+const simActs=(H,P)=>{
+  if(S.slot!==undefined)return`<p>Remplacer : ${cname(H.board[S.slot])}</p>${picker(H,S.slot)}<button class="alt" data-a="slot" data-v="">Garder cette carte</button>`;
+  if(P.end)return`<p class="say">${P.end==='win'?(P.win===H.me?'Tu remportes':P.win+' remporte')+' '+bb(P.pot)+' bb':'Abattage, pot de '+bb(P.pot)+' bb'}</p>`;
+  if(P.need){const n=P.need-H.board.length;return`<p class="say">${STREET[P.s+1]} : ${n>1?'choisis '+n+' cartes':'choisis '+(P.need===3?'la dernière carte':'la carte')}</p>${picker(H,H.board.length)}`}
+  const p=P.turn,me=p===H.me,bet=P.bet>0;
+  const head=`<p class="say">${me?'À toi':'À '+p} de parler <small>${bb(P.rem(p))} bb derrière</small></p>`;
+  if(S.bet)return head+`<div class="acts">${sizes(P).map(([l,v])=>`<button data-a="play" data-v="r${v}">${l||bb(v)}${l?`<small>${bb(v)}</small>`:''}</button>`).join('')}</div><div class="acts own"><input id="bet" inputmode="decimal" autocomplete="off" placeholder="Total en bb" aria-label="Total misé, en bb"><button data-a="own">Valider</button><button class="ghost" data-a="sizing">Retour</button></div>`;
+  return head+`<div class="acts">${P.call?`<button data-a="play" data-v="f">Fold</button><button data-a="play" data-v="c">${!P.s&&!P.rise?'Limp':'Call'}<small>${bb(P.call)}</small></button>`:'<button data-a="play" data-v="c">Check</button>'}${P.cap>P.bet?`<button data-a="sizing">${bet?P.s||P.rise?'Relancer':'Ouvrir':'Miser'}</button><button data-a="play" data-v="r${P.cap}">All-in<small>${bb(P.cap)}</small></button>`:''}</div>`;
+};
 const V={
+sim(){
+  const H=hand();
+  if(!H.on){S.sel=undefined;return`<div class="felt"><div class="in" style="display:grid;gap:14px"><h1>Simulateur</h1><p>Déroule un coup et dessine la range de ton adversaire, rue après rue.</p><h2>Ta position</h2>${chips(SEAT.map(p=>[p,p]),H.me,'seatme','Ta position')}<h2>Tes adversaires dans le coup</h2><p>Touche leur place sur la table.</p>${table(H)}
+  <div class="two"><label>Tapis effectif, en bb<input id="h-stack" inputmode="decimal" autocomplete="off" value="${bb(H.stack)}"></label><label>Total des antes, en bb<input id="h-ante" inputmode="decimal" autocomplete="off" value="${bb(H.ante)}"></label></div>
+  <button class="go" data-a="deal"${H.vs.length?'':' disabled'}>Commencer le coup</button></div></div>`}
+  const P=playHand(H),n=H.board.length;
+  if(!H.vs.includes(S.who))S.who=H.vs[0];
+  if(S.top!==P.s){S.top=P.s;S.st=P.s;undo=[]}
+  S.st=Math.min(S.st,P.s);S.act=0;S.sel=toSel([rangeAt(H,S.who,S.st)]);S.was=S.st?rangeAt(H,S.who,S.st-1):[];
+  const line=s=>P.log[s].map(a=>`<b>${a.p===H.me?'Toi':a.p}</b> ${a.t}`).join(', '),more=[1,2,3].filter(s=>P.log[s].length),all=ranges().sort((a,b)=>a.cat.localeCompare(b.cat)||a.t-b.t);
+  return`<div class="felt sim"><div class="in"><div class="top"><button data-a="simback">Défaire l’action</button><button data-a="redeal">Nouveau coup</button></div>
+  <div class="scene">${table(H,P)}<div class="story"><h3>Préflop${P.pots[0]!==undefined?`<em>pot ${bb(P.pots[0])}</em>`:''}</h3><div>${P.log[0].map(a=>`<p><b>${a.p===H.me?'Toi':a.p}</b> ${a.t}</p>`).join('')||'<p>Blindes et antes : '+bb(1.5+H.ante)+'</p>'}</div><h3>Postflop</h3><div class="board">${[0,1,2,3,4].map(i=>card(H.board[i],i,S.slot===i||S.slot===undefined&&P.need&&i===n,i<n)).join('')}</div></div></div>
+  ${more.length?`<div class="log">${P.log.slice(0,P.s+1).map((L,s)=>!s||!L.length&&P.pots[s]===undefined?'':`<p><b class="nm">${STREET[s]}</b><span>${L.length?line(s):'pas de mise'}</span><em>${P.pots[s]!==undefined?'pot '+bb(P.pots[s]):''}</em></p>`).join('')}</div>`:''}
+  <div class="turn">${simActs(H,P)}</div>
+  <div class="whose"><h2>Range de ${H.vs.length>1?'':esc(S.who)}</h2>${H.vs.length>1?`<div class="seg">${H.vs.map(p=>`<button data-a="who" data-v="${p}" aria-pressed="${p===S.who}">${p}</button>`).join('')}</div>`:''}</div>
+  <div class="seg many4" role="group" aria-label="Rue de la range">${STREET.map((t,s)=>`<button data-a="street" data-v="${s}" aria-pressed="${s===S.st}"${s>P.s?' disabled':''}>${t}</button>`).join('')}</div>
+  <div style="margin-inline:-12px">${grid(S.sel,[{n:''}])}</div><div id="read" class="read"></div>${tools()}<p id="hint">${hint()}</p>
+  <div class="row"><button class="alt" id="undo" data-a="undo">Défaire le dessin</button><button class="alt" data-a="clear">Tout effacer</button></div>
+  ${S.st?`<p>La range part de celle ${S.st===1?'du préflop':S.st===2?'du flop':'de la turn'}. En pointillé : les mains que tu as retirées depuis.</p>`:''}
+  ${all.length?`<label>Partir d’une de tes ranges<select id="h-from"><option value="">Choisir…</option>${[...new Set(all.map(r=>r.cat))].map(c=>`<optgroup label="${esc(c)}">${all.filter(r=>r.cat===c).map(r=>{const A=acts(r);return(r.seq||A.length<2?'':`<option value="${esc(r.id)}|">${esc(r.name)}, tout</option>`)+A.map((a,k)=>`<option value="${esc(r.id)}|${k}">${esc(r.name)}${A.length>1?', '+esc(a.n):''}</option>`).join('')}).join('')}</optgroup>`).join('')}</select></label>`:''}</div></div>`},
 // Fin d'une révision choisie
 fin(){
   const L=run.log.filter(x=>store[x.id]),avg=L.length?Math.floor(L.reduce((a,x)=>a+x.score,0)/L.length):0,low=L.filter(x=>x.score<90);
@@ -458,7 +501,7 @@ function draw(top){
   TN=[];app.innerHTML=V[S.view]();sure=null;if(S.view==='batch')work();
   const full=S.view==='quiz';app.classList.toggle('full',full);nav.hidden=full;
   const cur={show:S.guest?'pals':'lib',edit:'lib',io:'lib',img:'lib',batch:'lib',fin:'home'}[S.view]||S.view;
-  nav.innerHTML='<div class="in">'+[['home','Réviser'],['lib','Ranges'],['opens','Librairie'],...(solo?[]:[['pals','Amis']]),['stats','Progrès']].map(([v,t])=>`<button data-a="tab" data-v="${v}"${v===cur?' aria-current="page"':''}>${t}</button>`).join('')+'</div>';
+  nav.innerHTML='<div class="in">'+[['home','Réviser'],['lib','Ranges'],['opens','Librairie'],['sim','Simulateur'],...(solo?[]:[['pals','Amis']]),['stats','Progrès']].map(([v,t])=>`<button data-a="tab" data-v="${v}"${v===cur?' aria-current="page"':''}>${t}</button>`).join('')+'</div>';
   if(S.view==='img')frame();if(S.sel&&!S.res)read(S.sel);if(top)scrollTo(0,0);
 }
 const to=(view,x={})=>{S={mode:S.mode,view,...x};undo=[];$('#toast').textContent='';draw(true)};
@@ -469,6 +512,20 @@ const deckAt=D=>{const p=D.L[D.k];to('quiz',{id:'~deck',deck:D,guest:{id:'~deck'
 // Deux touches pour les actions irréversibles
 const twice=(b,k,m)=>{if(sure===k)return true;sure=k;b.textContent=m;return false};
 const A={
+  // Simulateur
+  seatme(p){const H=hand();setHand({me:p,vs:H.vs.filter(x=>x!==p),r:{}});draw()},
+  seat(p){const H=hand();if(H.on){S.who=p;undo=[];return draw()}setHand({vs:SEAT.filter(x=>x!==H.me&&(x===p)!==H.vs.includes(x))});draw()},
+  deal(){simNums();if(!hand().vs.length)return;setHand({on:true});to('sim')},
+  play(v){const H=hand(),P=playHand(H);if(!P.turn)return;S.bet=false;setHand({acts:[...H.acts.slice(0,P.used),{p:P.turn,a:v[0],...(v[0]==='r'?{to:+v.slice(1)}:{})}]});draw()},
+  sizing(){S.bet=!S.bet;draw()},
+  own(){const P=playHand(hand()),n=parseFloat($('#bet').value.replace(',','.'));if(!(n>P.bet))return toast('Indique un total'+(P.bet?' au-dessus de '+bb(P.bet)+' bb':' en bb'));A.play('r'+Math.min(n,P.cap))},
+  slot(v){S.slot=v===''?undefined:+v;draw()},
+  card(c){const B=[...hand().board];if(S.slot!==undefined){B[S.slot]=c;S.slot=undefined}else B.push(c);setHand({board:B});draw()},
+  who(p){S.who=p;undo=[];draw()},street(s){S.st=+s;undo=[];draw()},
+  // Retire le dernier évènement : une carte si elle est arrivée après la dernière action, sinon l'action
+  simback(){const H=hand(),P=playHand(H),n=H.board.length;if(S.slot!==undefined||S.bet){S.slot=undefined;S.bet=false;return draw()}
+    if(n>NCARD[P.s]||P.s&&!P.log[P.s].length)setHand({board:H.board.slice(0,-1)});else if(P.used)setHand({acts:H.acts.slice(0,P.used-1)});else setHand({on:false});draw()},
+  redeal(_,b){if(hand().acts.length&&!twice(b,'n','Effacer ce coup ?'))return;setHand({on:false,acts:[],board:[],r:{}});to('sim')},
   theme(v){theme.t=v;theme.pick=new Set();draw()},tpos(v){theme.p=v;theme.pick=new Set();draw()},tdeep(v){theme.d=v;theme.pick=new Set();draw()},
   tpick(v){if(!v)theme.pick=new Set();else theme.pick.has(v)?theme.pick.delete(v):theme.pick.add(v);draw()},
   run(){const H=themed(ranges());if(H.L.length)startRun(H.L,H.label)},resume:()=>runNext(),done(){run=null;to('home')},
@@ -558,6 +615,13 @@ const A={
     try{await navigator.clipboard.writeText(t);toast('Copié')}catch{$('#bulk').value=t;$('#bulk').select();toast('Copie le texte sélectionné')}
   }
 };
+// Tapis et antes : une valeur illisible reprend la précédente
+const simNums=()=>{const H=hand(),v=(id,a,z,d)=>{const e=$(id),n=e?parseFloat(e.value.replace(',','.')):NaN;return n>=a&&n<=z?r2(n):d};if($('#h-stack'))setHand({stack:v('#h-stack',2,1000,H.stack),ante:v('#h-ante',0,20,H.ante)})};
+app.addEventListener('change',e=>{
+  if(/^h-(stack|ante)$/.test(e.target.id)){simNums();const H=hand();e.target.value=bb(H[e.target.id.slice(2)])}
+  if(e.target.id==='h-from'&&e.target.value){const[id,k]=e.target.value.split('|'),r=store[id],L=acts(r);e.target.value='';e.target.blur();setSel(toSel([k===''?hands(r):r.seq?L.slice(0,+k+1).flatMap(a=>a.h):L[+k].h]))}
+});
+app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='bet'){e.preventDefault();A.own()}});
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(b&&ready)return A[b.dataset.a](b.dataset.v,b);
   const o=S.view==='opens'&&e.target.closest('.g button');if(o){book.h=o.dataset.h;draw();$('.g [data-on]').focus({preventScroll:true});return}
