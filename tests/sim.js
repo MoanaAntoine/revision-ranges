@@ -12,8 +12,8 @@ await p.selectOption('#h-from',{label:'BB vs CO 100 bb, Call'});A.match(await c(
 await act('Call');A.match(await txt('.story'),/Toi open 2,5.*BB call 2,5/);A.match(await txt('.say'),/Flop : choisis 3 cartes/);await shot(1);
 for(const x of['As','Kd','7h'])await t(`[data-v="${x}"]`);A.match(await txt('.say'),/À BB/);A.equal(await n('.deck52'),0);
 // la range du préflop est reprise au flop ; ce qu'on retire reste repéré, le préflop ne bouge pas
-A.match(await c('JJ'),/on/);const before=await txt('#read');await t('.sim >> text=Main par main');await p.tap('.g [data-h="22"]');await p.tap('.g [data-h="33"]');A.match(await c('22'),/was/);A.notEqual(await txt('#read'),before);await t('#undo');A.match(await c('33'),/on/);
-await t('.many4 >> text=Préflop');A.match(await c('22'),/on/);await t('.many4 >> text="Flop"');A.match(await c('22'),/was/);
+A.match(await c('JJ'),/on/);const before=await txt('#read');A.equal(await txt('[data-a=mode][aria-pressed=true]'),'Main par main');A.match(await txt('#hint'),/déjà cochées/);await p.tap('.g [data-h="22"]');await p.tap('.g [data-h="33"]');A.match(await c('22'),/was/);A.notEqual(await txt('#read'),before);await t('#undo');A.match(await c('33'),/on/);
+await t('.many4 >> text=Préflop');A.match(await c('22'),/on/);await p.tap('.g [data-h="T9s"]');A.match((await sim()).r.BB[1],/T9s/);await p.tap('.g [data-h="T9s"]');A.doesNotMatch((await sim()).r.BB[1],/T9s/);await t('.many4 >> text="Flop"');A.match(await c('22'),/was/);
 // annotations : seulement dans la range, retoucher enlève la couleur mais garde la main
 const br=k=>t(`.brushes [data-v="${k}"]`),hit=h=>p.tap(`.g [data-h="${h}"]`);
 A.match(await c('72o'),/gone/);await br(4);await hit('AQs');await hit('AJs');A.match(await c('AQs'),/m4/);await hit('72o');A.doesNotMatch(await c('72o'),/ on/);A.match(await txt('#toast'),/72o n’est pas dans la range/);await br(7);for(const h of['88','66','55'])await hit(h);await br(9);await hit('KTs');await br(10);await hit('JJ');await hit('JJ');A.match(await c('JJ'),/on a0/);A.match(await txt('#mix'),/Value 6 \(.*bluff 21 \(/);A.equal(await txt('[data-n="7"]'),'18');
@@ -25,10 +25,11 @@ await t('[data-v="2c"]');await t('.board [data-v="3"]');A(await p.isDisabled('[d
 A.match(await c('AQs'),/m4/);A.match(await c('55'),/gone/);A.match(await c('22'),/gone/);
 await act('Check');await act('Check');await t('[data-v="9d"]');A.match(await txt('.say'),/À BB/);A.match(await txt('.log'),/Turn/);
 // défaire : la carte river, puis le check
-await t('[data-a=simback]');A.equal((await sim()).board.length,4);await t('[data-a=simback]');A.match(await txt('.say'),/À toi/);await act('Check');await t('[data-v="9d"]');await shot(3);
+await hit('TT');A.match(await c('TT'),/was/);await t('[data-a=simback]');A.equal((await sim()).board.length,4);A.equal((await sim()).r.BB[3],undefined);A.match(await c('TT'),/on/);await t('[data-a=simback]');A.match(await txt('.say'),/À toi/);await act('Check');await t('[data-v="9d"]');await shot(3);
 // rechargement : le coup est gardé
 await p.reload();await t('nav >> text=Simulateur');A.match(await txt('.pot'),/26,5/);A.match(await c('22'),/gone/);
 await act('Check');await act('All-in');await act('Fold');A.match(await txt('.say'),/Tu remportes 26,5 bb/);
+await t('nav >> text=Ranges');await t('.item');await t('text=Réviser cette range');A.equal(await txt('#swapmode'),'Par bottom');await t('text=Quitter');await t('nav >> text=Simulateur');
 await t('text=Nouveau coup');A.equal((await sim()).on,true);await t('[data-a=redeal]');A.equal((await sim()).acts.length,0);
 // trois joueurs, chacun sa range
 await t('.chips >> text=BB');await t('.tbl >> text=CO');await t('.tbl >> text=BU');await p.fill('#h-stack','20');await p.fill('#h-ante','0');await t('text=Commencer le coup');A.match(await txt('.pot'),/1,5$/);A.match(await txt('.say'),/À CO/);await act('All-in');await t('.whose >> text=BU');await p.tap('.g [data-h="99"]');A.equal((await sim()).r.BU[0],'AA KK QQ JJ TT 99');await t('.whose >> text=CO');A.equal(await n('.g .on'),0);await act('Call');await act('Fold');A.match(await txt('.say'),/Flop/);

@@ -268,3 +268,13 @@ function tagHand(sel,h,k,on){
   return s;
 }
 const tagOn=(sel,h,k)=>k?sel[h]!==k:sel[h]===undefined;
+// Enregistre une rue. Les rues suivantes déjà dessinées suivent : main ajoutée ici = ajoutée après, foldée ici = foldée après
+function keepRange(H,p,st,sel){
+  const was=selAt(H,p,st),mine={...H.r[p],[st]:packTags(sel)};
+  for(let t=st+1;t<4;t++)if(mine[t]!==undefined){
+    const x=selAt(H,p,t);HANDS.forEach(h=>{if(sel[h]===undefined)delete x[h];else if(was[h]===undefined)x[h]??=sel[h]});mine[t]=packTags(x);
+  }
+  return{...H.r,[p]:mine};
+}
+// Retour en arrière : les ranges des rues qui n'existent plus sont oubliées, la rue repartira de la précédente
+const dropAfter=(r,s)=>Object.fromEntries(Object.entries(r).map(([p,x])=>[p,Object.fromEntries(Object.entries(x).filter(([t])=>+t<=s))]));

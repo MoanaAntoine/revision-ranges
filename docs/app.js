@@ -279,7 +279,7 @@ app.addEventListener('change',e=>{if(/^a-n-|^f-name$/.test(e.target.id)&&S.view=
 app.addEventListener('change',e=>{if(e.target.id==='t-one'){theme.one=e.target.value;e.target.blur();draw();return}if(e.target.id==='more-id'){book.r=e.target.value;book.h='';draw()}});
 app.addEventListener('pointerdown',e=>{const b=e.target.closest('.g:not(.ro) button');if(!b||drag||e.button)return;drag={id:e.pointerId,now:{...S.sel},h:b.dataset.h};trial(drag.h,true)});
 addEventListener('pointermove',e=>{if(drag?.id!==e.pointerId)return;const h=cell(e);if(h!==drag.h){drag.h=h;trial(h)}});
-addEventListener('pointerup',e=>{if(drag?.id!==e.pointerId)return;const s=drag.now,chg=!same(s,S.sel);const h0=drag.h;drag=null;chg?setSel(s):paint(S.sel);if(!chg&&S.view==='sim'&&S.act&&h0&&S.sel[h0]===undefined)toast(h0+' n’est pas dans la range : ajoute-la d’abord avec le pinceau Range')});
+addEventListener('pointerup',e=>{if(drag?.id!==e.pointerId)return;const s=drag.now,chg=!same(s,S.sel);const h0=drag.h;drag=null;chg?setSel(s):paint(S.sel);if(!chg&&S.view==='sim'&&S.act&&h0&&S.sel[h0]===undefined)toast(h0+' n’est pas dans la range : ajoute-la d’abord avec le pinceau bleu')});
 addEventListener('pointercancel',e=>{if(drag?.id===e.pointerId){drag=null;paint(S.sel)}});
 app.addEventListener('keydown',e=>{
   const b=e.target.closest('.g button'),d={ArrowLeft:-1,ArrowRight:1,ArrowUp:-13,ArrowDown:13}[e.key];if(!b||!d)return;
@@ -288,7 +288,7 @@ app.addEventListener('keydown',e=>{
 const modeName=()=>S.mode==='b'?'Par bottom':'Par main';
 const tools=()=>{const A=curActs();return A.length<2||S.view==='sim'?`<div class="seg"><button data-a="mode" data-v="b" aria-pressed="${S.mode==='b'}">Par bottom</button><button data-a="mode" data-v="m" aria-pressed="${S.mode==='m'}">Main par main</button></div>`
   :`<div class="pick"><div class="seg${A.length>4?' many':''}">${A.map((a,k)=>`<button data-a="act" data-v="${k}" style="${press(k)}" aria-pressed="${k===S.act}"${S.step!==undefined&&k!==S.act?' disabled':''}>${esc(a.n)||'Action '+(k+1)}</button>`).join('')}</div><button class="alt" id="swapmode" data-a="mode" aria-label="Changer le mode de saisie">${modeName()}</button></div>`};
-const hint=()=>S.view==='sim'&&S.act?(S.mode==='b'?'Touche la main la plus faible : celles de la range au-dessus prennent la couleur.':'Touche ou glisse pour colorier des mains de la range.')+' Retouche pour enlever la couleur.':(S.mode==='b'?'Touche la main la plus faible : tout se remplit au-dessus. Retouche-la pour effacer.':'Touche ou glisse pour ajouter ou retirer des mains une à une.')+(S.step!==undefined?(S.step?' Les positions précédentes sont déjà posées.':''):isSeq()?' Choisis la position, puis peins seulement les mains qu’elle ajoute aux précédentes.':S.view!=='sim'&&curActs().length>1?' Choisis l’action avant de peindre ; une main non peinte est un fold.':'');
+const hint=()=>S.view==='sim'&&!S.act&&S.st&&S.mode==='m'?'Les mains gardées sont déjà cochées : touche ou glisse sur celles à folder, ou choisis une couleur pour les annoter.':S.view==='sim'&&S.act?(S.mode==='b'?'Touche la main la plus faible : celles de la range au-dessus prennent la couleur.':'Touche ou glisse pour colorier des mains de la range.')+' Retouche pour enlever la couleur.':(S.mode==='b'?'Touche la main la plus faible : tout se remplit au-dessus. Retouche-la pour effacer.':'Touche ou glisse pour ajouter ou retirer des mains une à une.')+(S.step!==undefined?(S.step?' Les positions précédentes sont déjà posées.':''):isSeq()?' Choisis la position, puis peins seulement les mains qu’elle ajoute aux précédentes.':S.view!=='sim'&&curActs().length>1?' Choisis l’action avant de peindre ; une main non peinte est un fold.':'');
 
 /* ---------- Écrans ---------- */
 // Dernière table consultée, gardée quand on change d'onglet
@@ -371,7 +371,7 @@ const startRun=(L,label)=>{run={label,todo:runOrder(L,Date.now()),log:[]};runNex
 /* Simulateur : le coup en cours est gardé dans 'sim', privé comme le reste */
 const hand=()=>({k:'sim',on:false,me:'CO',vs:[],stack:100,ante:1,acts:[],board:[],r:{},...store.sim});
 const setHand=x=>put('sim',{...hand(),...x});
-const simKeep=s=>{const H=hand();setHand({r:{...H.r,[S.who]:{...H.r[S.who],[S.st]:packTags(s)}}})};
+const simKeep=s=>setHand({r:keepRange(hand(),S.who,S.st,s)});
 const SUIT={s:'♠',h:'♥',d:'♦',c:'♣'},SNAME={s:'pique',h:'cœur',d:'carreau',c:'trèfle'},RNAME={A:'As',K:'Roi',Q:'Dame',J:'Valet',T:'10'};
 const cname=c=>(RNAME[c[0]]||c[0])+' de '+SNAME[c[1]];
 const card=(c,i,on,can)=>`<button class="card${c?' s-'+c[1]:''}${on?' cur':''}" data-a="slot" data-v="${i}"${can?'':' disabled'} aria-label="${['Flop 1','Flop 2','Flop 3','Turn','River'][i]} : ${c?cname(c):'vide'}">${c?`${c[0]}<i>${SUIT[c[1]]}</i>`:''}</button>`;
@@ -398,7 +398,8 @@ sim(){
   <button class="go" data-a="deal"${H.vs.length?'':' disabled'}>Commencer le coup</button></div></div>`}
   const P=playHand(H),n=H.board.length;
   if(!H.vs.includes(S.who))S.who=H.vs[0];
-  if(S.top!==P.s){S.top=P.s;S.st=P.s;undo=[]}
+  // Nouvelle rue : les mains gardées sont déjà cochées, une touche en folde une seule. S.pref = réglage des autres écrans
+  if(S.top!==P.s){S.top=P.s;S.st=P.s;undo=[];S.pref??=S.mode;S.mode=P.s?'m':S.pref;S.act=0}
   S.st=Math.min(S.st,P.s);S.act??=0;S.sel=selAt(H,S.who,S.st);S.was=S.st?rangeAt(H,S.who,S.st-1):[];
   const line=s=>P.log[s].map(a=>`<b>${a.p===H.me?'Toi':a.p}</b> ${a.t}`).join(', '),more=[1,2,3].filter(s=>P.log[s].length),all=ranges().sort((a,b)=>a.cat.localeCompare(b.cat)||a.t-b.t);
   return`<div class="felt sim"><div class="in"><div class="top"><button data-a="simback">Défaire l’action</button><button data-a="redeal">Nouveau coup</button></div>
@@ -408,7 +409,7 @@ sim(){
   <div class="whose"><h2>Range de ${H.vs.length>1?'':esc(S.who)}</h2>${H.vs.length>1?`<div class="seg">${H.vs.map(p=>`<button data-a="who" data-v="${p}" aria-pressed="${p===S.who}">${p}</button>`).join('')}</div>`:''}</div>
   <div class="seg many4" role="group" aria-label="Rue de la range">${STREET.map((t,s)=>`<button data-a="street" data-v="${s}" aria-pressed="${s===S.st}"${s>P.s?' disabled':''}>${t}</button>`).join('')}</div>
   <div style="margin-inline:-12px">${grid(S.sel,TAGS)}</div><div id="read" class="read"></div><div id="mix"></div>
-  <div class="brushes" role="group" aria-label="Pinceau">${[['','Range'],['v','Value'],['b','Bluff']].map(([g,t])=>`<div>${g?`<h3>${t}</h3>`:''}${TAGS.map((x,k)=>x.g===g?`<button data-a="act" data-v="${k}" aria-pressed="${k===S.act}"><i class="m${k}"></i>${x.n||'Range : ajouter ou folder'}<small data-n="${k}"></small></button>`:'').join('')}</div>`).join('')}</div>
+  <div class="brushes" role="group" aria-label="Pinceau">${[['','Range'],['v','Value'],['b','Bluff']].map(([g,t])=>`<div>${g?`<h3>${t}</h3>`:''}${TAGS.map((x,k)=>x.g===g?`<button data-a="act" data-v="${k}" aria-pressed="${k===S.act}"><i class="m${k}"></i>${x.n||(S.st?'Folder ou remettre':'Range')}<small data-n="${k}"></small></button>`:'').join('')}</div>`).join('')}</div>
   ${tools()}<p id="hint">${hint()}</p>
   <div class="row"><button class="alt" id="undo" data-a="undo">Défaire le dessin</button><button class="alt" data-a="untag">Enlever les couleurs</button><button class="alt" data-a="clear">Tout effacer</button></div>
   ${S.st?`<p>La range part de celle ${S.st===1?'du préflop':S.st===2?'du flop':'de la turn'}, couleurs comprises. En pointillé : les mains que tu foldes sur cette rue. Estompées : celles déjà foldées avant.</p>`:''}
@@ -513,7 +514,7 @@ function draw(top){
   nav.innerHTML='<div class="in">'+[['home','Réviser'],['lib','Ranges'],['opens','Librairie'],['sim','Simulateur'],...(solo?[]:[['pals','Amis']]),['stats','Progrès']].map(([v,t])=>`<button data-a="tab" data-v="${v}"${v===cur?' aria-current="page"':''}>${t}</button>`).join('')+'</div>';
   if(S.view==='img')frame();if(S.sel&&!S.res)read(S.sel);if(top)scrollTo(0,0);
 }
-const to=(view,x={})=>{S={mode:S.mode,view,...x};undo=[];$('#toast').textContent='';draw(true)};
+const to=(view,x={})=>{S={mode:S.pref||S.mode,view,...x};undo=[];$('#toast').textContent='';draw(true)};
 const ask=(id,free,inRun)=>to('quiz',{id,run:!!inRun,...((store[id]||S.guest)?.seq?{step:0,log:[]}:{}),guest:S.guest?.key===id?S.guest:undefined,sel:{},act:0,free:!!free});
 const next=()=>{const c=q().all;c.length?ask((c.find(r=>r.id!==S.id)&&c[0].id===S.id&&c[0].s.due>Date.now()?c.find(r=>r.id!==S.id):c[0]).id):to('home')};
 const deckScore=L=>{const n=(f,g=f)=>L.reduce((a,x)=>a+count(x[f]),0),ok=n('ok'),t=ok+n('extra')+n('miss')+n('swap');return ok===t?100:Math.min(99,Math.round(ok/t*100))};
@@ -533,7 +534,7 @@ const A={
   who(p){S.who=p;undo=[];draw()},street(s){S.st=+s;undo=[];draw()},
   // Retire le dernier évènement : une carte si elle est arrivée après la dernière action, sinon l'action
   simback(){const H=hand(),P=playHand(H),n=H.board.length;if(S.slot!==undefined||S.bet){S.slot=undefined;S.bet=false;return draw()}
-    if(n>NCARD[P.s]||P.s&&!P.log[P.s].length)setHand({board:H.board.slice(0,-1)});else if(P.used)setHand({acts:H.acts.slice(0,P.used-1)});else setHand({on:false});draw()},
+    if(n>NCARD[P.s]||P.s&&!P.log[P.s].length)setHand({board:H.board.slice(0,-1)});else if(P.used)setHand({acts:H.acts.slice(0,P.used-1)});else setHand({on:false});const G=hand();setHand({r:dropAfter(G.r,playHand(G).s)});draw()},
   redeal(_,b){if(hand().acts.length&&!twice(b,'n','Effacer ce coup ?'))return;setHand({on:false,acts:[],board:[],r:{}});to('sim')},
   theme(v){theme.t=v;theme.pick=new Set();draw()},tpos(v){theme.p=v;theme.pick=new Set();draw()},tdeep(v){theme.d=v;theme.pick=new Set();draw()},
   tpick(v){if(!v)theme.pick=new Set();else theme.pick.has(v)?theme.pick.delete(v):theme.pick.add(v);draw()},
