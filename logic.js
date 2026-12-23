@@ -250,5 +250,21 @@ function left(h,dead){
   const has=(r,s)=>!dead.includes(r+s),S=[...'shdc'],a=S.filter(s=>has(h[0],s)),b=S.filter(s=>has(h[1],s)),both=a.filter(s=>b.includes(s)).length;
   return h.length===2?a.length*(a.length-1)/2:h[2]==='s'?both:a.length*b.length-both;
 }
-// Range de l'adversaire sur une rue : la sienne, sinon celle de la rue d'avant
-const rangeAt=(H,p,s)=>{for(;s>=0;s--){const x=H.r[p]?.[s];if(x!==undefined)return x?x.split(' '):[]}return[]};
+// Annotations : le numéro est enregistré avec la main (« AKs:4 »), donc ne jamais réordonner. 0 = dans la range, sans couleur
+const TAGS=[['',''],['v','Quinte'],['v','Double paire'],['v','Over paire'],['v','Top paire'],['v','Seconde paire'],['v','Autre value'],['b','Set mining'],['b','Quinte mining'],['b','Flush mining'],['b','Over cards'],['b','Autre bluff']].map(([g,n])=>({g,n}));
+const packTags=s=>owned(s).map(h=>s[h]?h+':'+s[h]:h).join(' ');
+// Range de l'adversaire sur une rue : la sienne, sinon celle de la rue d'avant, couleurs comprises
+const selAt=(H,p,s)=>{for(;s>=0;s--){const x=H.r[p]?.[s];if(x!==undefined)return Object.fromEntries((x?x.split(' '):[]).map(t=>{const[h,k]=t.split(':');return[h,TAGS[k]?+k:0]}))}return{}};
+const rangeAt=(H,p,s)=>owned(selAt(H,p,s));
+// Pinceau « Range » : ajoute ou retire des mains sans toucher aux couleurs des autres.
+// Pinceau de couleur : ne colorie que des mains déjà dans la range ; retoucher enlève la couleur, pas la main
+function tagBottom(sel,h,k){
+  const from=owned(sel).filter(x=>!k||sel[x]===k),n=tapBottom(toSel([from]),h,0);
+  return Object.fromEntries((k?owned(sel):owned(n)).map(x=>[x,k?n[x]!==undefined?k:sel[x]===k?0:sel[x]:sel[x]??0]));
+}
+function tagHand(sel,h,k,on){
+  const s={...sel};
+  if(!k){if(on)s[h]??=0;else delete s[h]}else if(s[h]!==undefined){if(on)s[h]=k;else if(s[h]===k)s[h]=0}
+  return s;
+}
+const tagOn=(sel,h,k)=>k?sel[h]!==k:sel[h]===undefined;

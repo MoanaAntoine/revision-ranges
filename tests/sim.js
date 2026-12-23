@@ -14,13 +14,20 @@ for(const x of['As','Kd','7h'])await t(`[data-v="${x}"]`);A.match(await txt('.sa
 // la range du préflop est reprise au flop ; ce qu'on retire reste repéré, le préflop ne bouge pas
 A.match(await c('JJ'),/on/);const before=await txt('#read');await t('.sim >> text=Main par main');await p.tap('.g [data-h="22"]');await p.tap('.g [data-h="33"]');A.match(await c('22'),/was/);A.notEqual(await txt('#read'),before);await t('#undo');A.match(await c('33'),/on/);
 await t('.many4 >> text=Préflop');A.match(await c('22'),/on/);await t('.many4 >> text="Flop"');A.match(await c('22'),/was/);
+// annotations : seulement dans la range, retoucher enlève la couleur mais garde la main
+const br=k=>t(`.brushes [data-v="${k}"]`),hit=h=>p.tap(`.g [data-h="${h}"]`);
+A.match(await c('72o'),/gone/);await br(4);await hit('AQs');await hit('AJs');A.match(await c('AQs'),/m4/);await hit('72o');A.doesNotMatch(await c('72o'),/ on/);A.match(await txt('#toast'),/72o n’est pas dans la range/);await br(7);for(const h of['88','66','55'])await hit(h);await br(9);await hit('KTs');await br(10);await hit('JJ');await hit('JJ');A.match(await c('JJ'),/on a0/);A.match(await txt('#mix'),/Value 6 \(.*bluff 21 \(/);A.equal(await txt('[data-n="7"]'),'18');
+await p.locator('.whose').scrollIntoViewIfNeeded();await p.evaluate(()=>scrollTo(0,document.querySelector('.whose').offsetTop-10));await p.screenshot({path:O+'/sim5.png'});await fits('palette');
+await br(0);await hit('55');A.match(await c('55'),/was/);await t('text=Enlever les couleurs');A.equal(await n('.g .m4'),0);await t('#undo');A.match(await c('AQs'),/m4/);A.match((await sim()).r.BB[1],/AQs:4/);
 await act('Check');await act('Miser');await shot(2);await p.fill('#bet','3,25');await t('[data-a=own]');A.match(await txt('.story h3'),/pot 6,5/);A.match(await txt('.log'),/BB check, Toi mise 3,25 \(50 % du pot\)/);await act('Relancer');await p.fill('#bet','2');await t('[data-a=own]');A.match(await txt('#toast'),/au-dessus de 3,25/);await p.fill('#bet','10');await p.press('#bet','Enter');await act('Call');A.match(await txt('.log'),/pot 26,5/);
 await t('[data-v="2c"]');await t('.board [data-v="3"]');A(await p.isDisabled('[data-a=card][data-v="As"]'));await t('[data-a=card][data-v="3c"]');A.deepEqual((await sim()).board,['As','Kd','7h','3c']);
+// turn : couleurs reprises, mains foldées au flop estompées
+A.match(await c('AQs'),/m4/);A.match(await c('55'),/gone/);A.match(await c('22'),/gone/);
 await act('Check');await act('Check');await t('[data-v="9d"]');A.match(await txt('.say'),/À BB/);A.match(await txt('.log'),/Turn/);
 // défaire : la carte river, puis le check
 await t('[data-a=simback]');A.equal((await sim()).board.length,4);await t('[data-a=simback]');A.match(await txt('.say'),/À toi/);await act('Check');await t('[data-v="9d"]');await shot(3);
 // rechargement : le coup est gardé
-await p.reload();await t('nav >> text=Simulateur');A.match(await txt('.pot'),/26,5/);A.match(await c('22'),/was|p$/);
+await p.reload();await t('nav >> text=Simulateur');A.match(await txt('.pot'),/26,5/);A.match(await c('22'),/gone/);
 await act('Check');await act('All-in');await act('Fold');A.match(await txt('.say'),/Tu remportes 26,5 bb/);
 await t('text=Nouveau coup');A.equal((await sim()).on,true);await t('[data-a=redeal]');A.equal((await sim()).acts.length,0);
 // trois joueurs, chacun sa range

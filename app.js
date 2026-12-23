@@ -237,7 +237,7 @@ document.addEventListener('paste',e=>{const f=[...e.clipboardData?.files||[]].fi
 
 /* ---------- Grille ---------- */
 const label=(A,k)=>k===undefined?'fold':A[k]?.n||'sélectionnée';
-const cls=(h,k)=>(h[2]||'p')+(k===undefined?'':' on a'+k+(TN[k]===undefined?'':' t'+TN[k]))+(S.view==='edit'&&S.chk?.includes(h)?' chk':'')+(S.view==='sim'&&k===undefined&&S.was?.includes(h)?' was':'');
+const cls=(h,k)=>(h[2]||'p')+(k===undefined?'':' on a'+k+(TN[k]===undefined?'':' t'+TN[k]))+(S.view==='edit'&&S.chk?.includes(h)?' chk':'')+(S.view!=='sim'?'':k?' m'+k:k===undefined&&S.was?.length?S.was.includes(h)?' was':' gone':'');
 const grid=(sel,A,res,sol)=>{
   const why={};['extra','miss','swap'].forEach(x=>res?.[x]?.forEach(h=>why[h]=x));
   return`<div class="g${res?' ro':''}" role="group" aria-label="Grille des 169 mains">${HANDS.map((h,i)=>{
@@ -248,11 +248,17 @@ const mini=(L,T=[])=>`<svg viewBox="0 0 13 13" aria-hidden="true">${L.map((l,k)=
 const minis=r=>mini(acts(r).map(a=>a.h),tintOf(r));
 const chkText=()=>S.chk?.length?'À vérifier, couleurs mélangées dans la case : '+S.chk.join(', ')+'.':'';
 const isSeq=()=>S.view!=='sim'&&!!(S.view==='edit'?S.f.seq:rng(S.id)?.seq);
-const curActs=()=>S.view==='sim'?[{n:''}]:S.view==='edit'?S.f.acts:acts(rng(S.id));
+const curActs=()=>S.view==='sim'?TAGS:S.view==='edit'?S.f.acts:acts(rng(S.id));
 const paint=(sel,pre)=>{const A=curActs();document.querySelectorAll('.g button').forEach(b=>{const h=b.dataset.h;b.className=cls(h,sel[h])+(h===pre?' pre':'');b.setAttribute('aria-label',h+' '+label(A,sel[h]))});read(sel,pre)};
 const read=(sel,pre)=>{
   const e=$('#read'),A=curActs(),L=owned(sel,S.act);
-  if(e&&S.view==='sim'){const D=hand().board,n=L.reduce((a,h)=>a+left(h,D),0);e.textContent=(pre?pre+' · ':'')+(L.length?plural(n,'combo')+' · '+pct(count(L))+' · '+notation(L):'range vide')}
+  if(e&&S.view==='sim'){
+    const D=hand().board,n=H=>H.reduce((a,h)=>a+left(h,D),0),all=owned(sel),tot=n(all),t=pre&&sel[pre]?' ('+TAGS[sel[pre]].n+')':'';
+    e.textContent=(pre?pre+t+' · ':'')+(S.act?TAGS[S.act].n+' : '+(L.length?plural(n(L),'combo')+' · '+notation(L):'aucune main'):all.length?plural(tot,'combo')+' · '+pct(count(all))+' · '+notation(all):'range vide');
+    const by=TAGS.map((_,k)=>n(owned(sel,k)));document.querySelectorAll('[data-n]').forEach(x=>x.textContent=(+x.dataset.n?by[x.dataset.n]:tot)||'');
+    const sum=g=>by.reduce((a,x,k)=>a+(TAGS[k].g===g?x:0),0),v=sum('v'),b=sum('b'),z=tot-v-b,q=x=>x+' ('+Math.round(x/tot*100)+' %)';
+    $('#mix').innerHTML=v+b?`<div class="mix" aria-hidden="true"><i style="flex:${v};background:var(--val)"></i><i style="flex:${b};background:var(--blf)"></i><i style="flex:${z};background:#2f6fe4"></i></div><p>Value ${q(v)}, bluff ${q(b)}${z?', sans couleur '+q(z):''}</p>`:'';
+  }
   else if(e)e.textContent=(pre?pre+' · ':'')+(isSeq()?A[S.act].n+' '+pct(count(HANDS.filter(h=>sel[h]<=S.act)))+' · '+(S.act?'ajoute ':'')+(notation(L)||'aucune main'):(A.length>1?A[S.act].n+' ':'')+pct(count(L))+' · '+(notation(L)||(A.length>1?'aucune main':'range vide')));
   const u=$('#undo');if(u)u.disabled=!undo.length;
 };
@@ -263,7 +269,8 @@ const cell=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest?.('.g butt
 const locked=h=>S.view==='quiz'&&S.step!==undefined&&S.sel[h]<S.step;
 const trial=(h,first)=>{
   if(h&&locked(h)){if(first)drag.val=true;return paint(drag.now,h)}
-  if(S.mode==='b')drag.now=h?tapBottom(S.sel,h,S.act):{...S.sel};
+  if(S.view==='sim'){if(S.mode==='b')drag.now=h?tagBottom(S.sel,h,S.act):{...S.sel};else if(h){if(first)drag.val=tagOn(S.sel,h,S.act);drag.now=tagHand(drag.now,h,S.act,drag.val)}}
+  else if(S.mode==='b')drag.now=h?tapBottom(S.sel,h,S.act):{...S.sel};
   else if(h){if(first)drag.val=drag.now[h]!==S.act;if(drag.val)drag.now[h]=S.act;else if(drag.now[h]===S.act)delete drag.now[h]}
   paint(drag.now,h);
 };
@@ -272,16 +279,16 @@ app.addEventListener('change',e=>{if(/^a-n-|^f-name$/.test(e.target.id)&&S.view=
 app.addEventListener('change',e=>{if(e.target.id==='t-one'){theme.one=e.target.value;e.target.blur();draw();return}if(e.target.id==='more-id'){book.r=e.target.value;book.h='';draw()}});
 app.addEventListener('pointerdown',e=>{const b=e.target.closest('.g:not(.ro) button');if(!b||drag||e.button)return;drag={id:e.pointerId,now:{...S.sel},h:b.dataset.h};trial(drag.h,true)});
 addEventListener('pointermove',e=>{if(drag?.id!==e.pointerId)return;const h=cell(e);if(h!==drag.h){drag.h=h;trial(h)}});
-addEventListener('pointerup',e=>{if(drag?.id!==e.pointerId)return;const s=drag.now,chg=!same(s,S.sel);drag=null;chg?setSel(s):paint(S.sel)});
+addEventListener('pointerup',e=>{if(drag?.id!==e.pointerId)return;const s=drag.now,chg=!same(s,S.sel);const h0=drag.h;drag=null;chg?setSel(s):paint(S.sel);if(!chg&&S.view==='sim'&&S.act&&h0&&S.sel[h0]===undefined)toast(h0+' n’est pas dans la range : ajoute-la d’abord avec le pinceau Range')});
 addEventListener('pointercancel',e=>{if(drag?.id===e.pointerId){drag=null;paint(S.sel)}});
 app.addEventListener('keydown',e=>{
   const b=e.target.closest('.g button'),d={ArrowLeft:-1,ArrowRight:1,ArrowUp:-13,ArrowDown:13}[e.key];if(!b||!d)return;
   e.preventDefault();const n=document.querySelectorAll('.g button')[HANDS.indexOf(b.dataset.h)+d];if(n){b.tabIndex=-1;n.tabIndex=0;n.focus()}
 });
 const modeName=()=>S.mode==='b'?'Par bottom':'Par main';
-const tools=()=>{const A=curActs();return A.length<2?`<div class="seg"><button data-a="mode" data-v="b" aria-pressed="${S.mode==='b'}">Par bottom</button><button data-a="mode" data-v="m" aria-pressed="${S.mode==='m'}">Main par main</button></div>`
+const tools=()=>{const A=curActs();return A.length<2||S.view==='sim'?`<div class="seg"><button data-a="mode" data-v="b" aria-pressed="${S.mode==='b'}">Par bottom</button><button data-a="mode" data-v="m" aria-pressed="${S.mode==='m'}">Main par main</button></div>`
   :`<div class="pick"><div class="seg${A.length>4?' many':''}">${A.map((a,k)=>`<button data-a="act" data-v="${k}" style="${press(k)}" aria-pressed="${k===S.act}"${S.step!==undefined&&k!==S.act?' disabled':''}>${esc(a.n)||'Action '+(k+1)}</button>`).join('')}</div><button class="alt" id="swapmode" data-a="mode" aria-label="Changer le mode de saisie">${modeName()}</button></div>`};
-const hint=()=>(S.mode==='b'?'Touche la main la plus faible : tout se remplit au-dessus. Retouche-la pour effacer.':'Touche ou glisse pour ajouter ou retirer des mains une à une.')+(S.step!==undefined?(S.step?' Les positions précédentes sont déjà posées.':''):isSeq()?' Choisis la position, puis peins seulement les mains qu’elle ajoute aux précédentes.':curActs().length>1?' Choisis l’action avant de peindre ; une main non peinte est un fold.':'');
+const hint=()=>S.view==='sim'&&S.act?(S.mode==='b'?'Touche la main la plus faible : celles de la range au-dessus prennent la couleur.':'Touche ou glisse pour colorier des mains de la range.')+' Retouche pour enlever la couleur.':(S.mode==='b'?'Touche la main la plus faible : tout se remplit au-dessus. Retouche-la pour effacer.':'Touche ou glisse pour ajouter ou retirer des mains une à une.')+(S.step!==undefined?(S.step?' Les positions précédentes sont déjà posées.':''):isSeq()?' Choisis la position, puis peins seulement les mains qu’elle ajoute aux précédentes.':S.view!=='sim'&&curActs().length>1?' Choisis l’action avant de peindre ; une main non peinte est un fold.':'');
 
 /* ---------- Écrans ---------- */
 // Dernière table consultée, gardée quand on change d'onglet
@@ -364,7 +371,7 @@ const startRun=(L,label)=>{run={label,todo:runOrder(L,Date.now()),log:[]};runNex
 /* Simulateur : le coup en cours est gardé dans 'sim', privé comme le reste */
 const hand=()=>({k:'sim',on:false,me:'CO',vs:[],stack:100,ante:1,acts:[],board:[],r:{},...store.sim});
 const setHand=x=>put('sim',{...hand(),...x});
-const simKeep=s=>{const H=hand();setHand({r:{...H.r,[S.who]:{...H.r[S.who],[S.st]:owned(s).join(' ')}}})};
+const simKeep=s=>{const H=hand();setHand({r:{...H.r,[S.who]:{...H.r[S.who],[S.st]:packTags(s)}}})};
 const SUIT={s:'♠',h:'♥',d:'♦',c:'♣'},SNAME={s:'pique',h:'cœur',d:'carreau',c:'trèfle'},RNAME={A:'As',K:'Roi',Q:'Dame',J:'Valet',T:'10'};
 const cname=c=>(RNAME[c[0]]||c[0])+' de '+SNAME[c[1]];
 const card=(c,i,on,can)=>`<button class="card${c?' s-'+c[1]:''}${on?' cur':''}" data-a="slot" data-v="${i}"${can?'':' disabled'} aria-label="${['Flop 1','Flop 2','Flop 3','Turn','River'][i]} : ${c?cname(c):'vide'}">${c?`${c[0]}<i>${SUIT[c[1]]}</i>`:''}</button>`;
@@ -392,7 +399,7 @@ sim(){
   const P=playHand(H),n=H.board.length;
   if(!H.vs.includes(S.who))S.who=H.vs[0];
   if(S.top!==P.s){S.top=P.s;S.st=P.s;undo=[]}
-  S.st=Math.min(S.st,P.s);S.act=0;S.sel=toSel([rangeAt(H,S.who,S.st)]);S.was=S.st?rangeAt(H,S.who,S.st-1):[];
+  S.st=Math.min(S.st,P.s);S.act??=0;S.sel=selAt(H,S.who,S.st);S.was=S.st?rangeAt(H,S.who,S.st-1):[];
   const line=s=>P.log[s].map(a=>`<b>${a.p===H.me?'Toi':a.p}</b> ${a.t}`).join(', '),more=[1,2,3].filter(s=>P.log[s].length),all=ranges().sort((a,b)=>a.cat.localeCompare(b.cat)||a.t-b.t);
   return`<div class="felt sim"><div class="in"><div class="top"><button data-a="simback">Défaire l’action</button><button data-a="redeal">Nouveau coup</button></div>
   <div class="scene">${table(H,P)}<div class="story"><h3>Préflop${P.pots[0]!==undefined?`<em>pot ${bb(P.pots[0])}</em>`:''}</h3><div>${P.log[0].map(a=>`<p><b>${a.p===H.me?'Toi':a.p}</b> ${a.t}</p>`).join('')||'<p>Blindes et antes : '+bb(1.5+H.ante)+'</p>'}</div><h3>Postflop</h3><div class="board">${[0,1,2,3,4].map(i=>card(H.board[i],i,S.slot===i||S.slot===undefined&&P.need&&i===n,i<n)).join('')}</div></div></div>
@@ -400,9 +407,11 @@ sim(){
   <div class="turn">${simActs(H,P)}</div>
   <div class="whose"><h2>Range de ${H.vs.length>1?'':esc(S.who)}</h2>${H.vs.length>1?`<div class="seg">${H.vs.map(p=>`<button data-a="who" data-v="${p}" aria-pressed="${p===S.who}">${p}</button>`).join('')}</div>`:''}</div>
   <div class="seg many4" role="group" aria-label="Rue de la range">${STREET.map((t,s)=>`<button data-a="street" data-v="${s}" aria-pressed="${s===S.st}"${s>P.s?' disabled':''}>${t}</button>`).join('')}</div>
-  <div style="margin-inline:-12px">${grid(S.sel,[{n:''}])}</div><div id="read" class="read"></div>${tools()}<p id="hint">${hint()}</p>
-  <div class="row"><button class="alt" id="undo" data-a="undo">Défaire le dessin</button><button class="alt" data-a="clear">Tout effacer</button></div>
-  ${S.st?`<p>La range part de celle ${S.st===1?'du préflop':S.st===2?'du flop':'de la turn'}. En pointillé : les mains que tu as retirées depuis.</p>`:''}
+  <div style="margin-inline:-12px">${grid(S.sel,TAGS)}</div><div id="read" class="read"></div><div id="mix"></div>
+  <div class="brushes" role="group" aria-label="Pinceau">${[['','Range'],['v','Value'],['b','Bluff']].map(([g,t])=>`<div>${g?`<h3>${t}</h3>`:''}${TAGS.map((x,k)=>x.g===g?`<button data-a="act" data-v="${k}" aria-pressed="${k===S.act}"><i class="m${k}"></i>${x.n||'Range : ajouter ou folder'}<small data-n="${k}"></small></button>`:'').join('')}</div>`).join('')}</div>
+  ${tools()}<p id="hint">${hint()}</p>
+  <div class="row"><button class="alt" id="undo" data-a="undo">Défaire le dessin</button><button class="alt" data-a="untag">Enlever les couleurs</button><button class="alt" data-a="clear">Tout effacer</button></div>
+  ${S.st?`<p>La range part de celle ${S.st===1?'du préflop':S.st===2?'du flop':'de la turn'}, couleurs comprises. En pointillé : les mains que tu foldes sur cette rue. Estompées : celles déjà foldées avant.</p>`:''}
   ${all.length?`<label>Partir d’une de tes ranges<select id="h-from"><option value="">Choisir…</option>${[...new Set(all.map(r=>r.cat))].map(c=>`<optgroup label="${esc(c)}">${all.filter(r=>r.cat===c).map(r=>{const A=acts(r);return(r.seq||A.length<2?'':`<option value="${esc(r.id)}|">${esc(r.name)}, tout</option>`)+A.map((a,k)=>`<option value="${esc(r.id)}|${k}">${esc(r.name)}${A.length>1?', '+esc(a.n):''}</option>`).join('')}).join('')}</optgroup>`).join('')}</select></label>`:''}</div></div>`},
 // Fin d'une révision choisie
 fin(){
@@ -535,7 +544,9 @@ const A={
   pack(){PACK.forEach(([p,h])=>add('Open 6-max 100 bb','Open '+p,'Tout le monde passe jusqu’à toi en '+p+'. Quelles mains ouvres-tu ?',[{n:'',h:parse(h).set}]));A.demo(true);to('home')},
   demo(quiet){add(DEMO[0],DEMO[1],DEMO[2],parseActs(DEMO[3]).acts);if(quiet!==true){to('lib');toast('Exemple ajouté')}},
   new:()=>to('edit',{sel:{},act:0,f:{name:'',ask:'',cat:'',pub:!!store.set?.pub,acts:[{n:'',h:''}]}}),
-  act(v){S.act=+v;document.querySelectorAll('[data-a=act]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));read(S.sel)},
+  act(v){S.act=+v;document.querySelectorAll('[data-a=act]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));read(S.sel);if(S.view==='sim')$('#hint').textContent=hint()},
+  // Garde les mains, retire toutes les couleurs
+  untag(){if(owned(S.sel).some(h=>S.sel[h]))setSel(toSel([owned(S.sel)]))},
   see(v){S.sol=!!v;draw()},
   addact(v){const L=S.f.acts;if(v)S.f.seq=true;const act=openPos({...S.f,acts:[0]})||kindOf(L[0].n)==='Raise'?['Raise','All-in','Call']:NAMES;const N=S.f.seq?POS:act;if(L.length===1&&(!L[0].n||S.f.seq))L[0].n=S.f.seq?'LJ':act[0];L.push({n:(S.f.seq?POS.slice(POS.indexOf(L.at(-1).n)+1):N).find(n=>!L.some(a=>a.n===n))||'Action '+(L.length+1),h:''});S.act=L.length-1;undo=[];draw(true);toast(S.f.seq?'Peins les mains que cette position ajoute':'Peins maintenant les mains de cette action')},
   rmact(v,b){if(S.f.acts[v].h&&!twice(b,'x'+v,'Retirer ses mains ?'))return;S.f.acts.splice(+v,1);if(S.f.acts.length<2)S.f.seq=false;S.sel=fromText();S.act=0;undo=[];draw()},
@@ -626,7 +637,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(b&&ready)return A[b.dataset.a](b.dataset.v,b);
   const o=S.view==='opens'&&e.target.closest('.g button');if(o){book.h=o.dataset.h;draw();$('.g [data-on]').focus({preventScroll:true});return}
   const c=e.target.closest('.g:not(.ro) button');if(c&&e.detail===0&&!locked(c.dataset.h)){ // clavier et lecteur d'écran
-    if(S.mode==='b')setSel(tapBottom(S.sel,c.dataset.h,S.act));else{const s={...S.sel},h=c.dataset.h;if(s[h]===S.act)delete s[h];else s[h]=S.act;setSel(s)}}
+    if(S.view==='sim')setSel(S.mode==='b'?tagBottom(S.sel,c.dataset.h,S.act):tagHand(S.sel,c.dataset.h,S.act,tagOn(S.sel,c.dataset.h,S.act)));else if(S.mode==='b')setSel(tapBottom(S.sel,c.dataset.h,S.act));else{const s={...S.sel},h=c.dataset.h;if(s[h]===S.act)delete s[h];else s[h]=S.act;setSel(s)}}
 });
 app.addEventListener('input',e=>{
   const t=e.target;
