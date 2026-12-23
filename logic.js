@@ -132,7 +132,7 @@ function openBook(rs){
     let last=-1,used=false;
     P.forEach((p,i)=>{
       const f=POS.indexOf(p.n),at=last=f>=0?f:p.n.toUpperCase()==='MP'?3.5:last+.01*(i+1),q=e.pos.find(x=>x.n===p.n),h=HANDS.filter(x=>p.h.includes(x));
-      if(!q){e.pos.push({n:p.n,at,h,acts:p.acts});used=true}else if((q.h.join()!==h.join()||jam(q).join()!==jam(p).join())&&!e.clash.includes(p.n))e.clash.push(p.n);
+      if(!q){e.pos.push({n:p.n,at,h,acts:p.acts,id:r.id,seq:!!r.seq});used=true}else if((q.h.join()!==h.join()||jam(q).join()!==jam(p).join())&&!e.clash.includes(p.n))e.clash.push(p.n);
     });
     if(used)e.src.push({id:r.id,name:r.name,seq:r.seq});
   }
@@ -181,6 +181,13 @@ function schedule(card,g,now){
 }
 const delay=(s,now)=>s.st==='review'?(s.ivl<30?s.ivl+' j':(s.ivl/30).toFixed(1).replace('.',',').replace(',0','')+' mois'):Math.round((s.due-now)/MIN)+' min';
 // Ordre : apprentissage échu, révisions, nouvelles, puis apprentissage à moins de 20 min
+// Ordre d'une révision choisie : ce qui est dû, puis le nouveau, puis le reste ; mélangé dans chaque paquet
+function runOrder(cards,now,rnd=Math.random){
+  const k=c=>c.s.st==='new'?1:c.s.due<=now?0:2;
+  return cards.map(c=>[k(c),rnd(),c.id]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
+}
+// Répondre avant la date prévue ne repousse pas la prochaine révision ; seul un oubli compte
+const early=(c,now)=>c?.st==='review'&&c.due>now;
 function queue(cards,now,newLeft){
   const by=(a,b)=>a.s.due-b.s.due,L=cards.filter(c=>/learn/.test(c.s.st)).sort(by);
   const learn=L.filter(c=>c.s.due<=now),rev=cards.filter(c=>c.s.st==='review'&&c.s.due<=now).sort(by);

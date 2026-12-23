@@ -31,6 +31,7 @@ eq(queue(cs,now,1).all.map(x=>x.t).join(),'3,1,4');
 for(const t of ['55+, A2s+, K9s+, QTs+, JTs, T9s, 98s, ATo+, KJo+','44+, A2s+, K7s+, Q9s+, J9s+, T9s, 98s, 87s, 76s, ATo+, KTo+, QJo','22+, A2s+, K4s+, Q8s+, J8s+, T8s+, 97s+, 87s, 76s, 65s, A8o+, KTo+, QTo+, JTo','22+, A2s+, K2s+, Q3s+, J5s+, T6s+, 96s+, 85s+, 75s+, 64s+, 54s, A3o+, K8o+, Q9o+, J9o+, T9o','22+, A2s+, K3s+, Q5s+, J7s+, T7s+, 97s+, 86s+, 75s+, 65s, 54s, A5o+, K9o+, QTo+, JTo'])console.log(pct(count(parse(t).set)));
 eq(tints(['Raise','Call','All-in'],'').join(),'8,9,10');eq(tints(['3-bet','4-bet','Shove'],'').join(),'8,0,10');eq(tints([''],'Open CO',true).join(),'8');eq(tints([''],'BB call vs BU').join(),'9');eq(tints([''],'Mémo').join(),'0');
 {const c=checkMove({AA:0,KK:1,'22':0},{AA:0,KK:0,'33':0},{AA:0,QQ:0});eq([c.ok,c.swap,c.extra,c.miss].map(x=>x.join()).join('|'),'QQ|KK|22|33');eq(c.score,25);eq(checkMove({AA:0},{AA:0},{AA:0}).score,100)}
+{const n0=1e12,C=[['a','review',n0+5],['b','new',0],['c','review',n0-5],['d','learn',n0-1]].map(([id,st,due])=>({id,s:{st,due}}));eq(runOrder(C,n0,()=>.5).join(),'c,d,b,a');eq(early(C[0].s,n0),true);eq(early(C[1].s,n0),false);eq(early(C[2].s,n0),false)}
 for(const[n,d]of[['Opens 75 BB','75'],['LJ 20-25bb','20-25'],['open 2,5 bb à 40 bb','40'],['open 2.5bb',''],['SB vs BB','']])eq(depthOf({name:n}),d);
 const sr=(name,h,cat='')=>({id:name,name,cat,t:1,acts:[{n:'',h}]});
 for(const[n,p]of[['Open CO 75 bb','CO'],['UTG 100bb','UTG'],['RFI UTG+1','UTG+1'],['BTN 75bb','BU'],['BB vs open CO',''],['HJ 3-bet',''],['CO mémo','']])eq(openPos(sr(n,[])),p);

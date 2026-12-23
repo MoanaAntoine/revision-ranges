@@ -268,7 +268,7 @@ const trial=(h,first)=>{
 };
 // Renommer une action peut changer sa couleur
 app.addEventListener('change',e=>{if(/^a-n-|^f-name$/.test(e.target.id)&&S.view==='edit'){TN=tintOf(S.f);paint(S.sel);const p=$('.pick');if(p&&S.f.acts.length>1)p.outerHTML=tools()}});
-app.addEventListener('change',e=>{if(e.target.id==='more-id'){book.r=e.target.value;book.h='';draw()}});
+app.addEventListener('change',e=>{if(e.target.id==='t-one'){theme.one=e.target.value;e.target.blur();draw();return}if(e.target.id==='more-id'){book.r=e.target.value;book.h='';draw()}});
 app.addEventListener('pointerdown',e=>{const b=e.target.closest('.g:not(.ro) button');if(!b||drag||e.button)return;drag={id:e.pointerId,now:{...S.sel},h:b.dataset.h};trial(drag.h,true)});
 addEventListener('pointermove',e=>{if(drag?.id!==e.pointerId)return;const h=cell(e);if(h!==drag.h){drag.h=h;trial(h)}});
 addEventListener('pointerup',e=>{if(drag?.id!==e.pointerId)return;const s=drag.now,chg=!same(s,S.sel);drag=null;chg?setSel(s):paint(S.sel)});
@@ -330,25 +330,60 @@ function others(M){
   <div style="margin-inline:-12px">${markOn(grid(sel,L,{}))}</div><p class="read" role="status" style="min-height:0">${!h?'Touche une main pour voir son action.':h+' : '+(k===undefined?'hors de la range':esc(L[k].n||'dans la range'))+'.'}</p>`)+`
   <div class="in sec"><h2>${esc(r.name)}</h2><p>${detail(L)}</p><div class="row"><button class="alt" data-a="train" data-v="${esc(r.id)}">M’entraîner sans noter</button><button class="alt" data-a="open" data-v="${esc(r.id)}">Voir la fiche</button></div></div>`;
 }
+// Révision choisie : t = all, pos (une position), deep (une profondeur), one (une range ou un groupe). pick vide = toutes
+let theme={t:'all',p:'',d:'',one:'',pick:new Set()},run=null;
+const themed=all=>{
+  const E=openBook(shelf()),byId=new Map(all.map(r=>[r.id,r])),T=theme,get=L=>[...new Set(L)].map(i=>byId.get(i)).filter(Boolean),on=k=>!T.pick.size||T.pick.has(k);
+  if(T.t==='pos'){
+    const S=E.flatMap(e=>e.pos.filter(p=>!p.seq).map(p=>({...p,e}))),P=[...new Map([...S].sort((a,b)=>a.at-b.at).map(p=>[p.n,1])).keys()],p=P.includes(T.p)?T.p:P[0],D=S.filter(x=>x.n===p);
+    const L=D.filter(x=>on(x.e.key));return{P,p,opts:D.map(x=>[x.e.key,x.e.label,x.e.d]),L:get(L.map(x=>x.id)),label:p+(L.length===D.length?', toutes profondeurs':' à '+list(L.map(x=>x.e.label)))};
+  }
+  if(T.t==='deep'){
+    const e=E.find(x=>x.key===T.d)||E[0];if(!e)return{L:[]};
+    const L=e.pos.filter(p=>on(p.n));return{E,e,opts:e.pos.map(p=>[p.n,p.n]),L:get(L.map(p=>p.id)),label:e.label+(L.length===e.pos.length?', toutes positions':' : '+list(L.map(p=>p.n)))};
+  }
+  if(T.t==='one'){
+    const C=[...new Set(all.map(r=>r.cat))].sort(),v=T.one||all[0]?.id,g=v?.startsWith('g:')&&C.includes(v.slice(2)),x=g?null:byId.get(v)||all[0];
+    return{C,v:g?v:x?.id,L:g?all.filter(r=>r.cat===v.slice(2)):x?[x]:[],label:g?v.slice(2):x?.name};
+  }
+  return{L:all,label:'Toutes mes ranges'};
+};
+const wrapChips=(L,a,name)=>`<div class="chips wrap" role="group" aria-label="${name}"><button data-a="${a}" data-v="" aria-pressed="${!theme.pick.size}">Toutes</button>${L.map(([v,t,d])=>`<button data-a="${a}" data-v="${esc(v)}"${d?` style="border-bottom:4px solid ${deep(d)}"`:''} aria-pressed="${theme.pick.has(v)}">${esc(t)}</button>`).join('')}</div>`;
+const chooser=all=>{
+  const H=themed(all),n=H.L.length,now=Date.now(),due=H.L.filter(r=>r.s.st!=='new'&&r.s.due<=now).length,fresh=H.L.filter(r=>r.s.st==='new').length,left=run?run.todo.filter(i=>store[i]).length:0;
+  const body=theme.t==='pos'?H.p?chips(H.P.map(x=>[x,x]),H.p,'tpos','Position')+'<p>À quelles profondeurs ? Choisis-en une ou plusieurs.</p>'+wrapChips(H.opts,'tpick','Profondeurs'):'<p>Il te faut au moins une range d’ouverture avec sa position dans le nom, par exemple « Open CO 75 bb ».</p>'
+    :theme.t==='deep'?H.e?chips(H.E.map(x=>[x.key,x.label,x.d]),H.e.key,'tdeep','Profondeur')+'<p>Pour quelles positions ? Choisis-en une ou plusieurs.</p>'+wrapChips(H.opts,'tpick','Positions'):'<p>Il te faut au moins une range d’ouverture avec sa profondeur dans le nom, par exemple « Open CO 75 bb ».</p>'
+    :theme.t==='one'?`<label>Range ou groupe<select id="t-one">${H.C.map(c=>{const G=all.filter(r=>r.cat===c);return`<optgroup label="${esc(c)}">${G.length>1?`<option value="${esc('g:'+c)}"${H.v==='g:'+c?' selected':''}>Tout le groupe ${esc(c)} (${G.length})</option>`:''}${G.map(r=>`<option value="${esc(r.id)}"${H.v===r.id?' selected':''}>${esc(r.name)}</option>`).join('')}</optgroup>`}).join('')}</select></label>`
+    :'<p>Toutes tes ranges enregistrées, à la suite.</p>';
+  return`<h2>Choisir ma révision</h2>${left?`<button class="alt" data-a="resume">Reprendre : ${esc(run.label)} (reste ${left})</button>`:''}<div class="seg many4" role="group" aria-label="Thème">${[['all','Tout'],['pos','Position'],['deep','Profondeur'],['one','Une range']].map(([v,t])=>`<button data-a="theme" data-v="${v}" aria-pressed="${theme.t===v}">${t}</button>`).join('')}</div>${body}
+  ${n?`<p id="t-sum">${plural(n,'range')}${due?', '+due+' à réviser':''}${fresh?', '+plural(fresh,'nouvelle'):''}</p><button class="alt" data-a="run">${n>1?'Réviser ces '+n+' ranges':'Réviser cette range'}</button>`:''}`;
+};
+const runNext=()=>{run.todo=run.todo.filter(i=>store[i]);run.todo.length?ask(run.todo[0],false,true):to('fin')};
+const startRun=(L,label)=>{run={label,todo:runOrder(L,Date.now()),log:[]};runNext()};
 const V={
+// Fin d'une révision choisie
+fin(){
+  const L=run.log.filter(x=>store[x.id]),avg=L.length?Math.floor(L.reduce((a,x)=>a+x.score,0)/L.length):0,low=L.filter(x=>x.score<90);
+  return`<div class="felt"><div class="in" style="display:grid;gap:14px"><p>${esc(run.label)}</p><h1>Révision terminée</h1><div class="big">${avg} %</div><p>Score moyen au premier essai, sur ${plural(L.length,'range')}.</p>${low.length?`<button class="go" data-a="redo">Refaire ${low.length>1?'les '+low.length+' ranges':'la range'} sous 90 %</button>`:''}<button class="alt" data-a="done">Terminer</button></div></div>
+  <div class="in sec"><div>${L.map(x=>{const r=rng(x.id);return`<button class="item" data-a="open" data-v="${esc(x.id)}">${minis(r)}<span><b>${esc(r.name)}</b><em>${esc(r.cat)}</em></span><em>${x.score<90?`<span class="due">${x.score} %</span>`:x.score+' %'}</em></button>`}).join('')}</div></div>`},
 home(){
   const all=ranges(),Q=q(),n=Q.all.length,st=streak(),d=day(dayKey(Date.now()));
   if(!all.length)return`<div class="felt"><div class="in" style="display:grid;gap:18px"><h1>Révision de ranges</h1><p>Une situation, une grille vierge : tu reconstruis la range, l’app corrige et choisit quand te la reposer.</p><div class="bleed" style="width:min(100%,300px)" aria-hidden="true">${mini(parseActs(DEMO[3]).acts.map(a=>a.h),[8,9]).replace('<svg','<svg style="display:block;background:#fff"')}</div><button class="go" data-a="pack">Charger 6 ranges 6-max pour essayer</button><div class="row"><button class="alt" data-a="new">Créer une range</button><button class="alt" data-a="io">Importer mes ranges</button></div><p>5 opens et une défense de BB (3-bet, call), 100 bb. Ces ranges sont simplifiées et indicatives : remplace-les par les tiennes.</p></div></div>`;
   const next=all.filter(r=>r.s.st!=='new'&&r.s.due>Date.now()).sort((a,b)=>a.s.due-b.s.due)[0];
   return`<div class="felt"><div class="in" style="display:grid;gap:18px"><h1>${n?'À réviser maintenant':'C’est tout pour aujourd’hui'}</h1>
-  ${n?`<div class="big">${n}</div><div class="trio"><p><b>${Q.rev.length}</b>révision${Q.rev.length>1?'s':''}</p><p><b>${Q.learn.length+Q.ahead.length}</b>en cours</p><p><b>${Q.fresh.length}</b>nouvelle${Q.fresh.length>1?'s':''}</p></div><button class="go" data-a="go">Commencer</button>`:`<p>${next?'Prochaine range : '+esc(next.name)+', '+when(next).toLowerCase()+'.':'Ajoute des ranges pour continuer.'}</p><button class="alt" data-a="rand">M’entraîner sur une range au hasard</button>`}</div></div>
+  ${n?`<div class="big">${n}</div><div class="trio"><p><b>${Q.rev.length}</b>révision${Q.rev.length>1?'s':''}</p><p><b>${Q.learn.length+Q.ahead.length}</b>en cours</p><p><b>${Q.fresh.length}</b>nouvelle${Q.fresh.length>1?'s':''}</p></div><button class="go" data-a="go">Commencer</button>`:`<p>${next?'Prochaine range : '+esc(next.name)+', '+when(next).toLowerCase()+'.':'Ajoute des ranges pour continuer.'}</p><button class="alt" data-a="rand">M’entraîner sur une range au hasard</button>`}${chooser(all)}</div></div>
   <div class="in sec"><div class="trio"><p><b>${st}</b>jour${st>1?'s':''} d’affilée</p><p><b>${d.n}</b>réponse${d.n>1?'s':''} ce jour</p><p><b>${all.length}</b>range${all.length>1?'s':''}</p></div>
   ${deskBtn()}${solo&&Date.now()-(store.set?.bk||Math.min(...all.map(r=>r.t)))>14*DAY?'<button class="alt" data-a="io">Pense à sauvegarder ta progression</button>':''}<h2>7 prochains jours</h2>${bars([...Array(7)].map((_,i)=>[i?dl(i):'Auj.',i?all.filter(r=>r.s.st==='review'&&r.s.due>=dayStart(Date.now(),i)&&r.s.due<dayStart(Date.now(),i+1)).length:n]))}</div>`},
 quiz(){
   const r=rng(S.id);TN=tintOf(r);const D=S.deck,res=S.res,L=acts(r),k=S.step,seq=k!==undefined,full=solution(r),sol=seq?Object.fromEntries(Object.entries(full).filter(([,v])=>v<=k)):full,multi=L.length>1&&!seq,end=!seq||k===L.length-1,tot=S.tot||res,s={...NEW,...r.s},now=Date.now();
-  const top=`<div class="top" style="margin-bottom:-14px"><button data-a="quit">Quitter</button><span>${S.free?'Entraînement libre':plural(q().all.length,'range')+' à faire'}</span></div><div><p style="font-size:14px">${esc(r.cat)}</p><h2>${esc(r.name)}</h2>${res?`<h1 tabindex="-1" id="verdict" style="margin-top:6px">${D?esc(D.L[D.k].n)+' : ':seq?esc(L[k].n)+' : ':''}${res.exact?seq||D?'exact':'Range exacte':(seq||D?'':res.score>=90?'Presque : ':'À retravailler : ')+res.score+' %'}</h1>`:D?`<p><b>${D.k?'Et '+esc(D.L[D.k].n)+' ? Pars de la range de '+esc(D.L[D.k-1].n)+' : ajoute, retire, change d’action.':'Commence par '+esc(D.L[0].n)+'.'}</b></p>`:seq?`<p><b>${k?'Et '+esc(L[k].n)+' ? Ajoute ses mains à celles de '+esc(L[k-1].n)+'.':'Commence par '+esc(L[0].n)+'.'}</b></p>`:r.ask?`<p>${esc(r.ask)}</p>`:''}</div>`;
+  const top=`<div class="top" style="margin-bottom:-14px"><button data-a="quit">Quitter</button><span>${S.free?'Entraînement libre':S.run?'Reste '+run.todo.length:plural(q().all.length,'range')+' à faire'}</span></div><div><p style="font-size:14px">${esc(r.cat)}</p><h2>${esc(r.name)}</h2>${res?`<h1 tabindex="-1" id="verdict" style="margin-top:6px">${D?esc(D.L[D.k].n)+' : ':seq?esc(L[k].n)+' : ':''}${res.exact?seq||D?'exact':'Range exacte':(seq||D?'':res.score>=90?'Presque : ':'À retravailler : ')+res.score+' %'}</h1>`:D?`<p><b>${D.k?'Et '+esc(D.L[D.k].n)+' ? Pars de la range de '+esc(D.L[D.k-1].n)+' : ajoute, retire, change d’action.':'Commence par '+esc(D.L[0].n)+'.'}</b></p>`:seq?`<p><b>${k?'Et '+esc(L[k].n)+' ? Ajoute ses mains à celles de '+esc(L[k-1].n)+'.':'Commence par '+esc(L[0].n)+'.'}</b></p>`:r.ask?`<p>${esc(r.ask)}</p>`:''}</div>`;
   if(!res)return`<div class="felt" style="padding:0"><div class="in quiz">${top}${tools()}<div style="margin-inline:-12px;width:auto">${grid(S.sel,L)}</div><div id="read" class="read"></div><p id="hint" style="font-size:15px">${hint()}</p><div class="foot row" style="flex-wrap:nowrap"><button class="alt" id="undo" data-a="undo">Annuler</button><button class="alt" data-a="clear">Vider</button><button class="go" style="width:auto" data-a="check">Valider</button></div></div></div>`;
   const li=(c,t,h)=>h.length?`<div><i style="background:${c}"></i><p><b>${t}</b> (${count(h)} combos) : ${notation(h)}</p></div>`:'';
   const mix=L.flatMap((a,x)=>L.map((b,y)=>li(`linear-gradient(135deg,${tone(x)} 50%,${tone(y)} 50%)`,`${esc(a.n)} au lieu de ${esc(b.n)}`,res.swap.filter(h=>S.sel[h]===x&&sol[h]===y)))).join('');
   const lost=L.map((a,k)=>li(MISS,multi?'Oubliées en '+esc(a.n):'Oubliées',res.miss.filter(h=>sol[h]===k))).join('');
   return`<div class="felt" style="padding:0"><div class="in quiz">${top}<div style="margin-inline:-12px;width:auto">${S.sol?grid(sol,L,{}):grid(S.sel,L,res,sol)}</div>${seq&&end?`<p><b>Toute la table : ${tot.score} %</b> · ${S.log.map((x,i)=>esc(L[i].n)+' '+x.score+' %').join(', ')}</p>`:''}${D&&D.k===D.L.length-1?`<p><b>Toute la table : ${deckScore(D.log)} %</b> · ${D.log.map((x,i)=>esc(D.L[i].n)+' '+x.score+' %').join(', ')}</p>`:''}${res.exact?'':`<div class="seg"><button data-a="see" data-v="" aria-pressed="${!S.sol}">Mes erreurs</button><button data-a="see" data-v="1" aria-pressed="${!!S.sol}">Solution</button></div>`}
   <div class="fix">${mix}${lost}${li(XTRA,multi?'En trop (fold)':'En trop',res.extra)}${(seq?[L[k]]:L).map((a,j)=>`<div><i style="background:${tone(seq?k:j)}"></i><p><b>${seq?esc(a.n)+(k?' ajoute':''):'Solution'}${multi?' '+esc(a.n):''}</b> (${pct(count(a.h))}) : ${notation(a.h)||'aucune main'}</p></div>`).join('')}</div>
-  <div class="foot">${D&&D.k<D.L.length-1?`<button class="go" data-a="dstep">Continuer avec ${esc(D.L[D.k+1].n)}</button>`:!end?`<button class="go" data-a="step">Continuer avec ${esc(L[k+1].n)}</button>`:S.free?`<div class="row"><button class="alt" data-a="${D?'deck':'again'}" data-v="${D?esc(D.key):''}">Recommencer</button><button class="go" style="width:auto" data-a="quit">Terminer</button></div>`:`<p>Revoir cette range dans :</p><div class="grades">${[1,2,3,4].map(g=>`<button data-a="grade" data-v="${g}" class="${g===tot.grade?'sug':''}">${GR[g]}<span>${delay(schedule(s,g,now),now)}</span></button>`).join('')}</div>`}</div></div></div>`},
+  <div class="foot">${D&&D.k<D.L.length-1?`<button class="go" data-a="dstep">Continuer avec ${esc(D.L[D.k+1].n)}</button>`:!end?`<button class="go" data-a="step">Continuer avec ${esc(L[k+1].n)}</button>`:S.free?`<div class="row"><button class="alt" data-a="${D?'deck':'again'}" data-v="${D?esc(D.key):''}">Recommencer</button><button class="go" style="width:auto" data-a="quit">Terminer</button></div>`:`<p>${early(s,now)?'En avance : seul « À revoir » change la date prévue.':'Revoir cette range dans :'}</p><div class="grades">${[1,2,3,4].map(g=>`<button data-a="grade" data-v="${g}" class="${g===tot.grade?'sug':''}">${GR[g]}<span>${early(s,now)&&g>1?'date gardée':delay(schedule(s,g,now),now)}</span></button>`).join('')}</div>`}</div></div></div>`},
 lib(){
   const f=(S.find||'').toLowerCase(),cats={};
   ranges().filter(r=>(r.cat+' '+r.name+' '+r.ask).toLowerCase().includes(f)).sort((a,b)=>a.t-b.t).forEach(r=>(cats[r.cat]??=[]).push(r));
@@ -356,7 +391,7 @@ lib(){
   ${Object.entries(cats).map(([c,L])=>`<section><h2 style="padding-bottom:10px">${esc(c)}</h2>${L.map(r=>`<button class="item" data-a="open" data-v="${esc(r.id)}">${minis(r)}<span><b>${esc(r.name)}</b><em>${r.acts?.length?acts(r).map((a,k,A)=>esc(a.n)+' '+(r.seq?upto(A,k):pct(count(a.h)))).join(', '):pct(count(hands(r)))}${r.last!=null?' · dernier score '+Number(r.last)+' %':''}${r.from?' · '+esc(de(r.from.u)):r.pub?' · partagée':''}</em></span><em>${newer(r)?'<span class="due">Modifiée</span>':when(r)}</em></button>`).join('')}</section>`).join('')||`<p>${f?'Aucune range ne correspond.':'Aucune range pour l’instant.'}</p>`}</div>`},
 show(){
   const r=rng(S.id);TN=tintOf(r);const g=S.guest,up=!g&&newer(r),got=g&&copyOf(g),m=Object.entries(r.miss||{}).sort((a,b)=>b[1]-a[1]).slice(0,8);
-  return`<div class="felt"><div class="in" style="display:grid;gap:10px"><div class="top" style="margin-top:-12px"><button data-a="tab" data-v="${g?'pals':'lib'}">Retour</button>${g?'':'<button data-a="edit">Modifier</button>'}</div><p>${esc(r.cat)}${g||r.from?' · '+esc(de(g?g.u:r.from.u)):''}</p><h1>${esc(r.name)}</h1>${r.ask?`<p>${esc(r.ask)}</p>`:''}<div style="margin-inline:-12px">${grid(solution(r),acts(r),{})}</div><div class="read">${detail(acts(r),r.seq)}</div>${g?(got?'<p>Déjà dans tes révisions.</p>':'<button class="go" data-a="take">Ajouter à mes révisions</button>')+'<button class="alt" data-a="free">M’entraîner sans noter</button>':(up?`<p>${esc(pal(r.from.u))} a modifié cette range.</p><button class="go" data-a="update">Prendre sa nouvelle version</button>`:'')+`<button class="${up?'alt':'go'}" data-a="free">M’entraîner sans noter</button>`+(r.from||solo?'':`<button class="alt" data-a="pub">${r.pub?'Ne plus partager':'Partager avec mes amis'}</button>`)}</div></div>
+  return`<div class="felt"><div class="in" style="display:grid;gap:10px"><div class="top" style="margin-top:-12px"><button data-a="tab" data-v="${g?'pals':'lib'}">Retour</button>${g?'':'<button data-a="edit">Modifier</button>'}</div><p>${esc(r.cat)}${g||r.from?' · '+esc(de(g?g.u:r.from.u)):''}</p><h1>${esc(r.name)}</h1>${r.ask?`<p>${esc(r.ask)}</p>`:''}<div style="margin-inline:-12px">${grid(solution(r),acts(r),{})}</div><div class="read">${detail(acts(r),r.seq)}</div>${g?(got?'<p>Déjà dans tes révisions.</p>':'<button class="go" data-a="take">Ajouter à mes révisions</button>')+'<button class="alt" data-a="free">M’entraîner sans noter</button>':(up?`<p>${esc(pal(r.from.u))} a modifié cette range.</p><button class="go" data-a="update">Prendre sa nouvelle version</button>`:'')+`<button class="${up?'alt':'go'}" data-a="solo">Réviser cette range</button><button class="alt" data-a="free">M’entraîner sans noter</button>`+(r.from||solo?'':`<button class="alt" data-a="pub">${r.pub?'Ne plus partager':'Partager avec mes amis'}</button>`)}</div></div>
   ${g?'':`<div class="in sec"><p>Prochaine révision : ${when({s:{...NEW,...r.s}})}. ${plural(r.s?.reps||0,'réponse')}, ${plural(r.s?.lapses||0,'oubli')}.</p>${m.length?`<h3>Mains les plus ratées</h3><p>${m.map(([h,n])=>esc(h)+' ('+Number(n)+')').join(', ')}</p>`:''}</div>`}`},
 edit(){
   const f=S.f;TN=tintOf(f);const cats=[...new Set(ranges().map(r=>r.cat))];
@@ -418,21 +453,27 @@ const dl=i=>{const d=new Date(dayStart(Date.now(),i));return d.toLocaleDateStrin
 const bars=L=>{const m=Math.max(1,...L.map(x=>x[1]));return`<div class="bars">${L.map(([l,n])=>`<div>${n||''}<u style="height:${n/m*80}px"></u>${l||'&nbsp;'}</div>`).join('')}</div>`};
 function draw(top){
   if(S.view==='img'&&!IMG)S={view:'io',mode:S.mode};
+  if(S.view==='fin'&&!run)S={view:'home',mode:S.mode};
   if(S.view==='batch'&&!batch.length)S={view:'io',mode:S.mode};
   TN=[];app.innerHTML=V[S.view]();sure=null;if(S.view==='batch')work();
   const full=S.view==='quiz';app.classList.toggle('full',full);nav.hidden=full;
-  const cur={show:S.guest?'pals':'lib',edit:'lib',io:'lib',img:'lib',batch:'lib'}[S.view]||S.view;
+  const cur={show:S.guest?'pals':'lib',edit:'lib',io:'lib',img:'lib',batch:'lib',fin:'home'}[S.view]||S.view;
   nav.innerHTML='<div class="in">'+[['home','Réviser'],['lib','Ranges'],['opens','Librairie'],...(solo?[]:[['pals','Amis']]),['stats','Progrès']].map(([v,t])=>`<button data-a="tab" data-v="${v}"${v===cur?' aria-current="page"':''}>${t}</button>`).join('')+'</div>';
   if(S.view==='img')frame();if(S.sel&&!S.res)read(S.sel);if(top)scrollTo(0,0);
 }
 const to=(view,x={})=>{S={mode:S.mode,view,...x};undo=[];$('#toast').textContent='';draw(true)};
-const ask=(id,free)=>to('quiz',{id,...((store[id]||S.guest)?.seq?{step:0,log:[]}:{}),guest:S.guest?.key===id?S.guest:undefined,sel:{},act:0,free:!!free});
+const ask=(id,free,inRun)=>to('quiz',{id,run:!!inRun,...((store[id]||S.guest)?.seq?{step:0,log:[]}:{}),guest:S.guest?.key===id?S.guest:undefined,sel:{},act:0,free:!!free});
 const next=()=>{const c=q().all;c.length?ask((c.find(r=>r.id!==S.id)&&c[0].id===S.id&&c[0].s.due>Date.now()?c.find(r=>r.id!==S.id):c[0]).id):to('home')};
 const deckScore=L=>{const n=(f,g=f)=>L.reduce((a,x)=>a+count(x[f]),0),ok=n('ok'),t=ok+n('extra')+n('miss')+n('swap');return ok===t?100:Math.min(99,Math.round(ok/t*100))};
 const deckAt=D=>{const p=D.L[D.k];to('quiz',{id:'~deck',deck:D,guest:{id:'~deck',k:'range',cat:'Librairie',name:D.name,ask:'',s:{},acts:D.A.map(n=>({n,h:(p.acts.find(a=>a.n===n)?.h||[]).join(' ')}))},sel:{...D.from},act:0,free:true})};
 // Deux touches pour les actions irréversibles
 const twice=(b,k,m)=>{if(sure===k)return true;sure=k;b.textContent=m;return false};
 const A={
+  theme(v){theme.t=v;theme.pick=new Set();draw()},tpos(v){theme.p=v;theme.pick=new Set();draw()},tdeep(v){theme.d=v;theme.pick=new Set();draw()},
+  tpick(v){if(!v)theme.pick=new Set();else theme.pick.has(v)?theme.pick.delete(v):theme.pick.add(v);draw()},
+  run(){const H=themed(ranges());if(H.L.length)startRun(H.L,H.label)},resume:()=>runNext(),done(){run=null;to('home')},
+  redo(){const low=new Set(run.log.filter(x=>x.score<90).map(x=>x.id));startRun(ranges().filter(r=>low.has(r.id)),run.label)},
+  solo(){const x=ranges().find(r=>r.id===S.id);if(x)startRun([x],x.name)},
   tab:v=>to(v),go:next,rand(){const L=ranges();ask(L[Math.random()*L.length|0].id,true)},
   pack(){PACK.forEach(([p,h])=>add('Open 6-max 100 bb','Open '+p,'Tout le monde passe jusqu’à toi en '+p+'. Quelles mains ouvres-tu ?',[{n:'',h:parse(h).set}]));A.demo(true);to('home')},
   demo(quiet){add(DEMO[0],DEMO[1],DEMO[2],parseActs(DEMO[3]).acts);if(quiet!==true){to('lib');toast('Exemple ajouté')}},
@@ -473,8 +514,9 @@ const A={
   grade(v){
     const g=+v,r=store[S.id],now=Date.now(),miss={...r.miss},k=dayKey(now),d=day(k),fresh=(r.s?.st||'new')==='new';
     [...(S.tot||S.res).miss,...(S.tot||S.res).extra,...S.res.swap].forEach(h=>miss[h]=(miss[h]||0)+1);
-    put(S.id,{...r,s:schedule(r.s||NEW,g,now),miss,last:(S.tot||S.res).score});
-    put('d-'+k,{k:'day',n:d.n+1,ok:d.ok+(g>1),nw:d.nw+fresh});next();
+    put(S.id,{...r,s:early(r.s,now)&&g>1?r.s:schedule(r.s||NEW,g,now),miss,last:(S.tot||S.res).score});
+    put('d-'+k,{k:'day',n:d.n+1,ok:d.ok+(g>1),nw:d.nw+fresh});
+    if(S.run&&run){const id=run.todo.shift();if(!run.log.some(x=>x.id===id))run.log.push({id,score:(S.tot||S.res).score});if(g===1)run.todo.push(id);runNext()}else next();
   },
   store(){
     const shown=JSON.stringify(myCard().ranges),f=S.f,L=f.acts,bad=L.flatMap(a=>parse(a.h).bad),say=m=>{$('#bad').textContent=m;$('#bad').scrollIntoView({block:'center'})};
