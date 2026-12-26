@@ -33,6 +33,8 @@ await t('nav >> text=Ranges');await t('.item');await t('text=Réviser cette rang
 await t('text=Nouveau coup');A.equal((await sim()).on,true);await t('[data-a=redeal]');A.equal((await sim()).acts.length,0);
 // trois joueurs, chacun sa range
 await t('.chips >> text=BB');await t('.tbl >> text=CO');await t('.tbl >> text=BU');await p.fill('#h-stack','20');await p.fill('#h-ante','0');await t('text=Commencer le coup');A.match(await txt('.pot'),/1,5$/);A.match(await txt('.say'),/À CO/);await act('All-in');await t('.whose >> text=BU');await p.tap('.g [data-h="99"]');A.equal((await sim()).r.BU[0],'AA KK QQ JJ TT 99');await t('.whose >> text=CO');A.equal(await n('.g .on'),0);await act('Call');await act('Fold');A.match(await txt('.say'),/Flop/);
-for(const x of['As','Kd','7h','2c','3c'])await t(`[data-v="${x}"]`);A.match(await txt('.say'),/Abattage, pot de 41,5 bb/);
+// Draw : complète la rue sans toucher aux cartes déjà choisies, puis turn et river une à une
+await t('[data-v="As"]');await p.screenshot({path:O+'/sim6.png'});await fits('draw');await t('.draw');let B=(await sim()).board;A.equal(B.length,3);A.equal(B[0],'As');await t('.board [data-v="1"]');await t('.draw');const B2=(await sim()).board;A.equal(B2.length,3);A.notEqual(B2[1],B[1]);A.equal(B2[2],B[2]);
+await t('.draw');A.equal((await sim()).board.length,4);await t('.draw');B=(await sim()).board;A.equal(new Set(B).size,5);A.equal(await n('.draw'),0);A.match(await txt('.say'),/Abattage, pot de 41,5 bb/);
 await p.setViewportSize({width:360,height:640});await fits('360');await p.evaluate(()=>{const b=document.createElement('button');b.textContent='Amis';document.querySelector('nav .in').append(b)});await fits('six onglets');await p.screenshot({path:O+'/sim4.png'});
 console.log('sim OK',errs);await b.close();if(errs.length)process.exit(1)})().catch(e=>{console.error(e);process.exit(1)})

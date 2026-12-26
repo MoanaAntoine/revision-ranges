@@ -381,10 +381,11 @@ const table=(H,P)=>{const at=SEAT.indexOf(H.me);
     const k=(j-at+6)%6,me=p===H.me,vs=H.vs.includes(p),out=P&&(me||vs)&&!P.live.has(p),m=P&&P.put[p];
     return`<button class="seat k${k}${me?' me':vs?' vs':''}${out?' out':''}${P?.turn===p?' now':''}" data-a="seat" data-v="${p}"${me||P&&!vs?' disabled':''} aria-pressed="${me||vs}" aria-label="${p}${me?', toi':vs?', adversaire':''}${out?', couché':''}${m?', '+bb(m)+' bb':''}">${p}${m?`<small>${bb(m)}</small>`:''}${p==='BU'?'<u>D</u>':''}</button>`}).join('')}</div>`};
 const picker=(H,i)=>`<div class="deck52" role="group" aria-label="Choisir une carte">${['s','h','d','c'].flatMap(s=>[...R].map(r=>{const c=r+s;return`<button class="s-${s}" data-a="card" data-v="${c}"${H.board.includes(c)&&H.board[i]!==c?' disabled':''} aria-label="${cname(c)}">${r}<i>${SUIT[s]}</i></button>`})).join('')}</div>`;
+const drawBtn='<button class="draw" data-a="draw" aria-label="Draw : tirer au hasard">Draw</button>';
 const simActs=(H,P)=>{
-  if(S.slot!==undefined)return`<p>Remplacer : ${cname(H.board[S.slot])}</p>${picker(H,S.slot)}<button class="alt" data-a="slot" data-v="">Garder cette carte</button>`;
+  if(S.slot!==undefined)return`<div class="ask"><p>Remplacer : ${cname(H.board[S.slot])}</p>${drawBtn}</div>${picker(H,S.slot)}<button class="alt" data-a="slot" data-v="">Garder cette carte</button>`;
   if(P.end)return`<p class="say">${P.end==='win'?(P.win===H.me?'Tu remportes':P.win+' remporte')+' '+bb(P.pot)+' bb':'Abattage, pot de '+bb(P.pot)+' bb'}</p>`;
-  if(P.need){const n=P.need-H.board.length;return`<p class="say">${STREET[P.s+1]} : ${n>1?'choisis '+n+' cartes':'choisis '+(P.need===3?'la dernière carte':'la carte')}</p>${picker(H,H.board.length)}`}
+  if(P.need){const n=P.need-H.board.length;return`<div class="ask"><p class="say">${STREET[P.s+1]} : ${n>1?'choisis '+n+' cartes':'choisis '+(P.need===3?'la dernière carte':'la carte')}</p>${drawBtn}</div>${picker(H,H.board.length)}`}
   const p=P.turn,me=p===H.me,bet=P.bet>0;
   const head=`<p class="say">${me?'À toi':'À '+p} de parler <small>${bb(P.rem(p))} bb derrière</small></p>`;
   if(S.bet)return head+`<div class="acts">${sizes(P).map(([l,v])=>`<button data-a="play" data-v="r${v}">${l||bb(v)}${l?`<small>${bb(v)}</small>`:''}</button>`).join('')}</div><div class="acts own"><input id="bet" inputmode="decimal" autocomplete="off" placeholder="Total en bb" aria-label="Total misé, en bb"><button data-a="own">Valider</button><button class="ghost" data-a="sizing">Retour</button></div>`;
@@ -531,6 +532,8 @@ const A={
   own(){const P=playHand(hand()),n=parseFloat($('#bet').value.replace(',','.'));if(!(n>P.bet))return toast('Indique un total'+(P.bet?' au-dessus de '+bb(P.bet)+' bb':' en bb'));A.play('r'+Math.min(n,P.cap))},
   slot(v){S.slot=v===''?undefined:+v;draw()},
   card(c){const B=[...hand().board];if(S.slot!==undefined){B[S.slot]=c;S.slot=undefined}else B.push(c);setHand({board:B});draw()},
+  // Complète la rue au hasard ; en remplacement, tire une autre carte
+  draw(){const H=hand(),P=playHand(H),B=[...H.board];if(S.slot!==undefined){[B[S.slot]]=drawCards(B,1);S.slot=undefined}else if(P.need)B.push(...drawCards(B,P.need-B.length));setHand({board:B});draw()},
   who(p){S.who=p;undo=[];draw()},street(s){S.st=+s;undo=[];draw()},
   // Retire le dernier évènement : une carte si elle est arrivée après la dernière action, sinon l'action
   simback(){const H=hand(),P=playHand(H),n=H.board.length;if(S.slot!==undefined||S.bet){S.slot=undefined;S.bet=false;return draw()}

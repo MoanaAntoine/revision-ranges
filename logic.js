@@ -278,3 +278,9 @@ function keepRange(H,p,st,sel){
 }
 // Retour en arrière : les ranges des rues qui n'existent plus sont oubliées, la rue repartira de la précédente
 const dropAfter=(r,s)=>Object.fromEntries(Object.entries(r).map(([p,x])=>[p,Object.fromEntries(Object.entries(x).filter(([t])=>+t<=s))]));
+// Tire n cartes au hasard parmi celles qui ne sont pas déjà sorties
+function drawCards(out,n,rnd=Math.random){
+  const D=[...R].flatMap(r=>[...'shdc'].map(s=>r+s)).filter(c=>!out.includes(c)),L=[];
+  while(L.length<n&&D.length)L.push(...D.splice(rnd()*D.length|0,1));
+  return L;
+}

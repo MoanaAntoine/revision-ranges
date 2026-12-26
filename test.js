@@ -51,6 +51,7 @@ const T={r:{BB:{0:'AA:3 KK AKs:10'}}},q=selAt(T,'BB',2);eq(packTags(q),'AA:3 AKs
 let g=toSel([parse('99+, A9s+').set]);g=tagBottom(g,'JJ',3);eq(owned(g,3).join(),'AA,KK,QQ,JJ');g=tagBottom(g,'77',0);eq([g['77'],g.JJ].join(),'0,3');g=tagHand(g,'QQ',3,tagOn(g,'QQ',3));eq(g.QQ,0);eq(tagHand(g,'72o',3,true)['72o'],undefined);g=tagHand(g,'KK',0,tagOn(g,'KK',0));eq(g.KK,undefined);
 const all=owned(g);g=tagBottom(g,'A2s',4);eq(owned(g).join(),all.join());eq(g.ATs,4);
 const K={r:{BB:{0:'AA KK QQ',1:'AA:3 KK'}}};let k=keepRange(K,'BB',0,toSel([['AA','QQ','JJ']]));eq(k.BB[1],'AA:3 JJ');eq(k.BB[0],'AA QQ JJ');eq(keepRange(K,'BB',1,{AA:0}).BB[0],'AA KK QQ');eq(JSON.stringify(dropAfter(K.r,0)),'{"BB":{"0":"AA KK QQ"}}')}
+{const o=['As','Kd'],all=drawCards(o,60);eq(all.length,50);eq(new Set([...all,...o]).size,52);eq(drawCards([],3).length,3);eq(drawCards(o,1,()=>.9999).join(),'2c')}
 for(const[n,d]of[['Opens 75 BB','75'],['LJ 20-25bb','20-25'],['open 2,5 bb à 40 bb','40'],['open 2.5bb',''],['SB vs BB','']])eq(depthOf({name:n}),d);
 const sr=(name,h,cat='')=>({id:name,name,cat,t:1,acts:[{n:'',h}]});
 for(const[n,p]of[['Open CO 75 bb','CO'],['UTG 100bb','UTG'],['RFI UTG+1','UTG+1'],['BTN 75bb','BU'],['BB vs open CO',''],['HJ 3-bet',''],['CO mémo','']])eq(openPos(sr(n,[])),p);
