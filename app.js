@@ -256,7 +256,10 @@ const read=(sel,pre)=>{
     const D=hand().board,n=H=>H.reduce((a,h)=>a+left(h,D),0),all=owned(sel),tot=n(all),t=pre&&sel[pre]?' ('+TAGS[sel[pre]].n+')':'';
     e.textContent=(pre?pre+t+' · ':'')+(S.act?TAGS[S.act].n+' : '+(L.length?plural(n(L),'combo')+' · '+notation(L):'aucune main'):all.length?plural(tot,'combo')+' · '+pct(count(all))+' · '+notation(all):'range vide');
     const by=TAGS.map((_,k)=>n(owned(sel,k)));document.querySelectorAll('[data-n]').forEach(x=>x.textContent=(+x.dataset.n?by[x.dataset.n]:tot)||'');
-    const sum=g=>by.reduce((a,x,k)=>a+(TAGS[k].g===g?x:0),0),v=sum('v'),b=sum('b'),z=tot-v-b,q=x=>x+' ('+Math.round(x/tot*100)+' %)';
+    const sum=g=>by.reduce((a,x,k)=>a+(TAGS[k].g===g?x:0),0),v=sum('v'),b=sum('b'),z=tot-v-b,cur=TAGS[S.act],q=x=>x+' ('+Math.round(x/tot*100)+' %)';
+    // Famille repliée : son total, et le pinceau en main s'il en fait partie
+    document.querySelectorAll('[data-g]').forEach(x=>{const k=sum(x.dataset.g);x.textContent=k?plural(k,'combo'):''});
+    document.querySelectorAll('[data-cur]').forEach(x=>x.innerHTML=cur.g===x.dataset.cur&&!fams[cur.g]?`<i class="m${S.act}"></i>${cur.n}`:'');
     $('#mix').innerHTML=v+b?`<div class="mix" aria-hidden="true"><i style="flex:${v};background:var(--val)"></i><i style="flex:${b};background:var(--blf)"></i><i style="flex:${z};background:#2f6fe4"></i></div><p>Value ${q(v)}, bluff ${q(b)}${z?', sans couleur '+q(z):''}</p>`:'';
   }
   else if(e)e.textContent=(pre?pre+' · ':'')+(isSeq()?A[S.act].n+' '+pct(count(HANDS.filter(h=>sel[h]<=S.act)))+' · '+(S.act?'ajoute ':'')+(notation(L)||'aucune main'):(A.length>1?A[S.act].n+' ':'')+pct(count(L))+' · '+(notation(L)||(A.length>1?'aucune main':'range vide')));
@@ -371,6 +374,8 @@ const startRun=(L,label)=>{run={label,todo:runOrder(L,Date.now()),log:[]};runNex
 /* Simulateur : le coup en cours est gardé dans 'sim', privé comme le reste */
 const hand=()=>({k:'sim',on:false,me:'CO',vs:[],stack:100,ante:1,acts:[],board:[],r:{},...store.sim});
 const setHand=x=>put('sim',{...hand(),...x});
+// Familles de couleurs dépliées, fermées au départ
+const fams={v:false,b:false};
 const simKeep=s=>setHand({r:keepRange(hand(),S.who,S.st,s)});
 const SUIT={s:'♠',h:'♥',d:'♦',c:'♣'},SNAME={s:'pique',h:'cœur',d:'carreau',c:'trèfle'},RNAME={A:'As',K:'Roi',Q:'Dame',J:'Valet',T:'10'};
 const cname=c=>(RNAME[c[0]]||c[0])+' de '+SNAME[c[1]];
@@ -410,7 +415,7 @@ sim(){
   <div class="whose"><h2>Range de ${H.vs.length>1?'':esc(S.who)}</h2>${H.vs.length>1?`<div class="seg">${H.vs.map(p=>`<button data-a="who" data-v="${p}" aria-pressed="${p===S.who}">${p}</button>`).join('')}</div>`:''}</div>
   <div class="seg many4" role="group" aria-label="Rue de la range">${STREET.map((t,s)=>`<button data-a="street" data-v="${s}" aria-pressed="${s===S.st}"${s>P.s?' disabled':''}>${t}</button>`).join('')}</div>
   <div style="margin-inline:-12px">${grid(S.sel,TAGS)}</div><div id="read" class="read"></div><div id="mix"></div>
-  <div class="brushes" role="group" aria-label="Pinceau">${[['','Range'],['v','Value'],['b','Bluff']].map(([g,t])=>`<div>${g?`<h3>${t}</h3>`:''}${TAGS.map((x,k)=>x.g===g?`<button data-a="act" data-v="${k}" aria-pressed="${k===S.act}"><i class="m${k}"></i>${x.n||(S.st?'Folder ou remettre':'Range')}<small data-n="${k}"></small></button>`:'').join('')}</div>`).join('')}</div>
+  <div class="brushes" role="group" aria-label="Pinceau">${[['','Range'],['v','Value'],['b','Bluff']].map(([g,t])=>`${g?`<h3><button class="fam" data-a="fam" data-v="${g}" aria-expanded="${!!fams[g]}" aria-controls="fam-${g}">${t}<b class="arr" aria-hidden="true"></b><span data-cur="${g}"></span><small data-g="${g}"></small></button></h3>`:''}<div id="fam-${g}"${g&&!fams[g]?' hidden':''}>${TAGS.map((x,k)=>x.g===g?`<button data-a="act" data-v="${k}" aria-pressed="${k===S.act}"><i class="m${k}"></i>${x.n||(S.st?'Folder ou remettre':'Range')}<small data-n="${k}"></small></button>`:'').join('')}</div>`).join('')}</div>
   ${tools()}<p id="hint">${hint()}</p>
   <div class="row"><button class="alt" id="undo" data-a="undo">Défaire le dessin</button><button class="alt" data-a="untag">Enlever les couleurs</button><button class="alt" data-a="clear">Tout effacer</button></div>
   ${S.st?`<p>La range part de celle ${S.st===1?'du préflop':S.st===2?'du flop':'de la turn'}, couleurs comprises. En pointillé : les mains que tu foldes sur cette rue. Estompées : celles déjà foldées avant.</p>`:''}
@@ -549,6 +554,7 @@ const A={
   demo(quiet){add(DEMO[0],DEMO[1],DEMO[2],parseActs(DEMO[3]).acts);if(quiet!==true){to('lib');toast('Exemple ajouté')}},
   new:()=>to('edit',{sel:{},act:0,f:{name:'',ask:'',cat:'',pub:!!store.set?.pub,acts:[{n:'',h:''}]}}),
   act(v){S.act=+v;document.querySelectorAll('[data-a=act]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));read(S.sel);if(S.view==='sim')$('#hint').textContent=hint()},
+  fam(g,b){fams[g]=!fams[g];b.setAttribute('aria-expanded',fams[g]);$('#fam-'+g).hidden=!fams[g];read(S.sel)},
   // Garde les mains, retire toutes les couleurs
   untag(){if(owned(S.sel).some(h=>S.sel[h]))setSel(toSel([owned(S.sel)]))},
   see(v){S.sol=!!v;draw()},
